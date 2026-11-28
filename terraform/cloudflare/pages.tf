@@ -88,12 +88,19 @@ resource "cloudflare_pages_project" "docs" {
     }
   }
 
+  # DEPLOY_ENV pins the build mode (URLs, sitemap, which OpenAPI spec is
+  # fetched). Without it docusaurus.config.ts guesses from CF_PAGES_BRANCH ==
+  # "main", which is wrong both ways once production builds from `release`.
   deployment_configs {
     preview {
-      environment_variables = {}
+      environment_variables = {
+        DEPLOY_ENV = "preview"
+      }
     }
     production {
-      environment_variables = {}
+      environment_variables = {
+        DEPLOY_ENV = "production"
+      }
     }
   }
 }
