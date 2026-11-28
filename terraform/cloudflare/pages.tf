@@ -60,10 +60,14 @@ output "pages_url" {
 }
 
 # Cloudflare Pages project for docs.trakrf.id (Docusaurus)
+#
+# Production builds from `release`, not `main`: merging to docs main stages a
+# change without publishing it. The docs repo force-pushes a tagged commit
+# (`v*`) to `release` to publish. `main` still gets ordinary preview builds.
 resource "cloudflare_pages_project" "docs" {
   account_id        = var.account_id
   name              = "docs"
-  production_branch = "main"
+  production_branch = "release"
 
   build_config {
     build_command   = "pnpm build"
@@ -76,7 +80,7 @@ resource "cloudflare_pages_project" "docs" {
     config {
       owner                         = "trakrf"
       repo_name                     = "docs"
-      production_branch             = "main"
+      production_branch             = "release"
       pr_comments_enabled           = true
       deployments_enabled           = true
       production_deployment_enabled = true
