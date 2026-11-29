@@ -1,6 +1,6 @@
 """Profile -> desired tag state -> the writes that get a tag there. Pure.
 
-A tag state (what `moko read` prints, and what a profile renders to) is:
+A tag state (what `moko-beacon read` prints, and what a profile renders to) is:
 
     {"button_power_off": bool,
      "slots": [ {"frame": "off"}
@@ -22,7 +22,7 @@ import csv
 from dataclasses import dataclass
 from pathlib import Path
 
-from moko import protocol as p
+from moko_beacon import protocol as p
 
 SETTINGS = ("interval_ms", "radio_tx_dbm", "ranging_dbm")
 _SLOT_KEYS = {

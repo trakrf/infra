@@ -162,7 +162,7 @@ class Watcher:
         self.error: str | None = None
         self._lock = threading.Lock()
         self._c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2,
-                              client_id=f"moko-verify-{secrets.token_hex(3)}")
+                              client_id=f"moko-beacon-verify-{secrets.token_hex(3)}")
         self._c.username_pw_set(creds.username, creds.password)
         self._c.tls_set(tls_version=ssl.PROTOCOL_TLSv1_2)
         topic = f"{topic_base}/+/reads"

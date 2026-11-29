@@ -1,6 +1,6 @@
 """Decode BeaconX Pro app traffic from an Android btsnoop_hci.log.
 
-Usage (from tools/moko-provision):
+Usage (from tools/moko-beacon-provision):
     uv run python scripts/snoop_decode.py LOG [MAC]
 
 Capture: enable "Bluetooth HCI snoop log" in Android developer options, do the
@@ -18,7 +18,7 @@ challenge plus its response is enough to brute-force the password offline.
 import struct
 import sys
 
-from moko import protocol as p
+from moko_beacon import protocol as p
 
 NAMES = {v: k for k, v in vars(p).items() if k.startswith("CHAR_")}
 NAMES.update({v: f"DIS_{k}" for k, v in p.DIS.items()})

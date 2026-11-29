@@ -23,8 +23,11 @@ run ./scripts/check-doc-paths.sh
 # --- GL-S10 provisioning tool (job: gl-s10-provision) ---
 run uv run --directory tools/gl-s10-provision pytest -q
 
-# --- Moko tag provisioning tool (job: moko-provision) ---
-run uv run --directory tools/moko-provision pytest -q
+# --- Moko beacon provisioning tool (job: moko-beacon-provision) ---
+run uv run --directory tools/moko-beacon-provision pytest -q
+
+# --- MK107 gateway provisioning tool (job: mk107-provision) ---
+run uv run --directory tools/mk107-provision pytest -q
 
 # --- workflow cloud-auth gates (job: pr-cloud-auth) ---
 run ./scripts/test-check-pr-cloud-auth.sh

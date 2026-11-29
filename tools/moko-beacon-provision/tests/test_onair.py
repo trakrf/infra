@@ -1,8 +1,8 @@
 import json
 from pathlib import Path
 
-from moko import onair
-from moko import profile as pf
+from moko_beacon import onair
+from moko_beacon import profile as pf
 
 WANT = pf.render(pf.load(Path(__file__).parent.parent / "profiles" / "fleet.yaml"))
 MAC = "F5DD8790E84F"

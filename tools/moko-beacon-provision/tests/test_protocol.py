@@ -3,7 +3,7 @@ to Alice (badge, BXP-D_V1.1.0) and Eve (fob, BXP-D_V2.0.1)."""
 
 import pytest
 
-from moko import protocol as p
+from moko_beacon import protocol as p
 
 PW = "not-the-real-pw"
 

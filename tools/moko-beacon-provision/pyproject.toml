@@ -1,11 +1,11 @@
 [project]
-name = "moko"
+name = "moko-beacon"
 version = "0.1.0"
 description = "Provision MokoSmart BeaconX Pro BLE tags over BLE through an ESPHome Bluetooth proxy"
 requires-python = ">=3.13"
 # The BLE stack is pinned EXACTLY to the versions proven on hardware through the same
 # ESPHome proxy by tools/gl-s10-provision. bleak 3.1 / bleak-esphome 4.1 crash on
-# disconnected_callback. Upgrade these together, and only with a live `moko read`.
+# disconnected_callback. Upgrade these together, and only with a live `moko-beacon read`.
 dependencies = [
     "aioesphomeapi==46.0.0",
     "bleak==3.0.2",
@@ -23,7 +23,7 @@ dependencies = [
 gls10 = { path = "../gl-s10-provision" }
 
 [project.scripts]
-moko = "moko.cli:main"
+moko-beacon = "moko_beacon.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8.0"]
@@ -33,7 +33,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/moko"]
+packages = ["src/moko_beacon"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

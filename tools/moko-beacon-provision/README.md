@@ -1,12 +1,12 @@
-# moko — MokoSmart BeaconX Pro tag provisioning
+# moko-beacon — MokoSmart BeaconX Pro tag provisioning
 
 Reads and provisions MokoSmart BeaconX Pro tags (Nordic, `BXP-D` firmware) over
 BLE, through an ESPHome Bluetooth proxy, without the BeaconX Pro app. The
-operating procedure is in `docs/moko-provisioning.md`. This file describes how
+operating procedure is in `docs/moko-beacon-provisioning.md`. This file describes how
 the tool works.
 
 ```sh
-uv run moko --help
+uv run moko-beacon --help
 uv run pytest            # unit tests; no radio, cluster or network needed
 ```
 

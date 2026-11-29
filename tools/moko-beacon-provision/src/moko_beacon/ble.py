@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 from types import TracebackType
 
-from moko import protocol as p
+from moko_beacon import protocol as p
 
 
 class DeviceNotFound(Exception):
@@ -43,7 +43,7 @@ class Session:
         if r is not None and hasattr(r, "__await__"):
             await r
         api = APIClient(address=self.proxy_host, port=6053, password="", noise_psk=None,
-                        client_info="moko")
+                        client_info="moko-beacon")
         await api.connect(login=True)
         self._cleanup.append(api.disconnect)
         cd = connect_scanner(api, await api.device_info(), available=True)
