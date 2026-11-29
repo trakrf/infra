@@ -1,9 +1,9 @@
-"""moko -- provision MokoSmart BeaconX Pro tags without the BeaconX Pro app.
+"""moko-beacon -- provision MokoSmart BeaconX Pro tags without the BeaconX Pro app.
 
-  moko read   --mac <MAC>                               every slot, triggers, battery -> JSON
-  moko apply  --mac <MAC> [--name <name>]              apply the profile; read back; PASS/FAIL
-  moko batch  --file tags.csv                           apply to every tag in the file
-  moko verify --mac <MAC> --env preview                 check the gateways see the profile on air
+  moko-beacon read   --mac <MAC>                          every slot, triggers, battery -> JSON
+  moko-beacon apply  --mac <MAC> [--name <name>]         apply the profile; read back; PASS/FAIL
+  moko-beacon batch  --file tags.csv                      apply to every tag in the file
+  moko-beacon verify --mac <MAC> --env preview            check the gateways see the profile on air
 
 `apply` and `batch` take --profile (default profiles/fleet.yaml), --dry-run, and
 --verify-env to run `verify` after writing. The tag password comes from the env
@@ -26,8 +26,8 @@ from pathlib import Path
 from gls10.creds import ENVS, Masker
 from gls10.lock import RadioBusy, radio_lock
 
-from moko import device, onair, profile as pf, protocol as p
-from moko.ble import AuthFailed, DeviceNotFound
+from moko_beacon import device, onair, profile as pf, protocol as p
+from moko_beacon.ble import AuthFailed, DeviceNotFound
 
 # A per-tag failure: reported as FAIL, and a batch moves on to the next tag.
 # BleakError covers the proxy refusing or dropping the GATT connection.
@@ -46,7 +46,7 @@ class Usage(Exception):
 
 
 def _parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog="moko", description=__doc__,
+    ap = argparse.ArgumentParser(prog="moko-beacon", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="action", required=True)
     for name in ("read", "apply", "batch", "verify"):
@@ -92,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
         if not proxy:
             raise Usage("ESPHOME_PROXY_HOST is not set")
         if args.action == "read":
-            with radio_lock("moko-read"):
+            with radio_lock("moko-beacon-read"):
                 state = asyncio.run(_read(proxy, args.mac, password, args.scan_seconds, say))
             print(json.dumps(state, indent=2))
             return EXIT_PASS
@@ -128,7 +128,7 @@ def _password(args) -> str:
 
 
 async def _read(proxy, mac, password, scan_seconds, say) -> dict:
-    from moko.ble import Session
+    from moko_beacon.ble import Session
 
     async with Session(proxy, mac, password, scan_seconds) as sess:
         say(f"connected {sess.mac} rssi={sess.rssi}, unlocked")
@@ -145,10 +145,10 @@ class Row:
 
 
 def run_apply(wants, proxy, password, args, say) -> int:
-    from moko.ble import Session
+    from moko_beacon.ble import Session
 
     rows: list[Row] = []
-    with radio_lock(f"moko-{args.action}"):
+    with radio_lock(f"moko-beacon-{args.action}"):
         for tag, want in wants:
             row = Row(tag)
             rows.append(row)

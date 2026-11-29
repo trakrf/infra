@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from moko import ble, cli
+from moko_beacon import ble, cli
 from test_device import FakeTag
 
 SECRET = "s3cret!pw"
@@ -12,7 +12,7 @@ class FakeSession:
     tags: dict = {}
 
     def __init__(self, proxy, mac, password, scan_seconds):
-        from moko import protocol as p
+        from moko_beacon import protocol as p
 
         self.mac = p.colon_mac(mac)
         self.rssi = -50
@@ -48,7 +48,7 @@ def fake_tag(mac):
 
     async def param(frame, _orig=t.param):
         if frame[1] == 0x20:
-            from moko import protocol as p
+            from moko_beacon import protocol as p
             return p.ParamReply(0x20, bytes.fromhex(p.bare_mac(t.mac)))
         return await _orig(frame)
 

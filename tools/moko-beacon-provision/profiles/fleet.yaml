@@ -1,6 +1,6 @@
 # Starting fleet profile for MokoSmart BeaconX Pro tags (badges, fobs, M2).
-# `moko apply` reads the tag, writes only what differs from this, and reads back.
-# Slots not listed are turned off. See docs/moko-provisioning.md.
+# `moko-beacon apply` reads the tag, writes only what differs from this, and reads back.
+# Slots not listed are turned off. See docs/moko-beacon-provisioning.md.
 
 # Long-press of the button may power the tag off. The Notify badges were ordered
 # for a correctional facility and shipped with this disabled, so a wearer cannot

@@ -2,8 +2,8 @@
 
 How to read and provision MokoSmart BeaconX Pro tags (the Notify badges, the
 fobs, the M2) without the BeaconX Pro app, and how to check the result on the
-GL-S10 gateways. The tool is `tools/moko-provision/` (command `moko`); see
-`tools/moko-provision/README.md` for the protocol.
+GL-S10 gateways. The tool is `tools/moko-beacon-provision/` (command `moko-beacon`); see
+`tools/moko-beacon-provision/README.md` for the protocol.
 
 ## Before you start
 
@@ -22,23 +22,23 @@ GL-S10 gateways. The tool is `tools/moko-provision/` (command `moko`); see
   `stayed locked after unlock`. Nothing is written in that case.
 - **`kubectl` pointed at the GKE cluster** (`just gcp-auth`, see `docs/ops.md`),
   only for `verify`. It reads the broker login from `trakrf-mosquitto-auth`.
-- **The radio is shared.** `moko` takes the same flock as ble-mcp-test's
+- **The radio is shared.** `moko-beacon` takes the same flock as ble-mcp-test's
   `bin/ble-radio-lock`, and exits 75 without sending anything if another session
   holds it. Tell the ble-mcp-test agent on cc2cc before a long batch.
 
 ```sh
-cd tools/moko-provision
+cd tools/moko-beacon-provision
 export ESPHOME_PROXY_HOST=<proxy LAN IP>
-direnv exec ../.. uv run moko --help   # direnv exec: loads .env.local's passwords
+direnv exec ../.. uv run moko-beacon --help   # direnv exec: loads .env.local's passwords
 ```
 
 ## How the Notify tags shipped
 
 A record of Moko's factory preset for the Notify-branded badges and fobs, as
-Moko's sales engineer confirmed it. Moko numbers slots from 1; `moko` numbers
+Moko's sales engineer confirmed it. Moko numbers slots from 1; `moko-beacon` numbers
 them from 0.
 
-| Moko slot | `moko` slot | Frame | Preset |
+| Moko slot | `moko-beacon` slot | Frame | Preset |
 |---|---|---|---|
 | 1 | 0 | Device info | name `Notify`, ranging 0 dBm, tx 0 dBm, every 2000 ms |
 | 2 | 1 | iBeacon | UUID `EB165B98-0621-10AB-0250-37C882308E5F`, major 2000, minor 1000, ranging 0 dBm, tx 0 dBm, every 2000 ms |
@@ -53,7 +53,7 @@ them from 0.
 ## Read a tag
 
 ```sh
-direnv exec ../.. uv run moko read --mac F5DD8790E84F > bob.json
+direnv exec ../.. uv run moko-beacon read --mac F5DD8790E84F > bob.json
 ```
 
 The JSON has the device info (model, firmware, hardware, production date), the
@@ -85,8 +85,8 @@ A custody deployment, which was the Notify badges' original use, wants
 profile for that, rather than editing the fleet one.
 
 ```sh
-direnv exec ../.. uv run moko apply --mac F5DD8790E84F --name Bob --dry-run
-direnv exec ../.. uv run moko apply --mac F5DD8790E84F --name Bob --verify-env preview
+direnv exec ../.. uv run moko-beacon apply --mac F5DD8790E84F --name Bob --dry-run
+direnv exec ../.. uv run moko-beacon apply --mac F5DD8790E84F --name Bob --verify-env preview
 ```
 
 `apply` reads the tag, writes only the slots that differ (each one rewritten in
@@ -110,8 +110,8 @@ F5DD8790E84F, Bob
 ```
 
 ```sh
-direnv exec ../.. uv run moko batch --file oc-tags.csv --dry-run
-direnv exec ../.. uv run moko batch --file oc-tags.csv --verify-env preview
+direnv exec ../.. uv run moko-beacon batch --file oc-tags.csv --dry-run
+direnv exec ../.. uv run moko-beacon batch --file oc-tags.csv --verify-env preview
 ```
 
 The file is rejected before any radio traffic if a MAC repeats. One
@@ -121,7 +121,7 @@ at the end has a row per tag, and the exit is 1 if any failed.
 ## Verify on air
 
 ```sh
-direnv exec ../.. uv run moko verify --mac F5DD8790E84F --env preview --verify-seconds 90
+direnv exec ../.. uv run moko-beacon verify --mac F5DD8790E84F --env preview --verify-seconds 90
 ```
 
 This subscribes to `trakrf.id/+/reads` on the env's broker and decodes every
@@ -143,7 +143,7 @@ the window at least three telemetry intervals: the default 60 s is enough for 10
 Straight after a write, a tag can advertise far faster than profiled for a
 minute or two. This was seen on Bob and Dave, and both settled to the profile.
 If `apply --verify-env` fails on telemetry rate alone while the read-back
-passed, wait two minutes and run `moko verify` again before investigating.
+passed, wait two minutes and run `moko-beacon verify` again before investigating.
 
 The gateways hear further than the proxy does. A tag the gateways report can
 still be out of the proxy's reach (`is not advertising`): bring it closer to
@@ -155,7 +155,7 @@ the proxy.
   connections has probably had "connectable" turned off. The tool never writes
   that setting, and recovering such a tag has not been tried yet.
 - A tag that is not advertising cannot be reached: it is powered off, out of
-  range, or has a flat cell. `moko` waits `--scan-seconds` (20) before failing.
+  range, or has a flat cell. `moko-beacon` waits `--scan-seconds` (20) before failing.
 - Slot settings are read and written by selecting the slot first, so reads and
   writes on one tag must not interleave. One session per tag, one tag at a time.
 - The slowest allowed interval is 10 s, and intervals are whole tenths of a
@@ -163,13 +163,13 @@ the proxy.
 
 ## Password rotation
 
-`moko` does not change passwords. It refuses to write the lock-state
+`moko-beacon` does not change passwords. It refuses to write the lock-state
 characteristic, because a wrong write locks the tag against every later run.
 Rotate with the BeaconX Pro app (Setting tab, password), one tag at a time, then:
 
 1. Update the password manager.
 2. Update `NOTIFY_BLE_PASSWORD` in `.env.local`.
-3. Run `moko read` against each rotated tag to prove the new password unlocks it.
+3. Run `moko-beacon read` against each rotated tag to prove the new password unlocks it.
 
 ## Recovering a tag
 
@@ -178,7 +178,7 @@ Rotate with the BeaconX Pro app (Setting tab, password), one tag at a time, then
 - **Factory reset** is in the app's Setting tab. The tool refuses to send it.
   The SDK says only that the tag must be reconnected afterwards. It does not say
   which settings return to factory values. Treat a reset tag as unknown: run
-  `moko read` with each password, then `moko apply`.
+  `moko-beacon read` with each password, then `moko-beacon apply`.
 - **Powered off.** With `button_power_off: true`, a long press powers the tag
   off. With it `false`, the button cannot power it off. How a powered-off tag
   wakes has not been checked on these models yet. Note it here once it has.
@@ -190,7 +190,7 @@ it: enable the Android HCI snoop log, do the action in the BeaconX Pro app, take
 `adb bugreport`, and decode it from the repo root:
 
 ```sh
-uv run --project tools/moko-provision python tools/moko-provision/scripts/snoop_decode.py \
+uv run --project tools/moko-beacon-provision python tools/moko-beacon-provision/scripts/snoop_decode.py \
   btsnoop_hci.log F5DD8790E84F
 ```
 

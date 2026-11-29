@@ -9,8 +9,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from moko import profile as pf
-from moko import protocol as p
+from moko_beacon import profile as pf
+from moko_beacon import protocol as p
 
 
 class ApplyError(Exception):

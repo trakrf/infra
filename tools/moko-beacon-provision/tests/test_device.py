@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from moko import device, profile as pf, protocol as p
+from moko_beacon import device, profile as pf, protocol as p
 
 PROFILE = pf.load(Path(__file__).parent.parent / "profiles" / "fleet.yaml")
 

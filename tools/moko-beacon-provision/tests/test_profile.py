@@ -1,7 +1,7 @@
 import pytest
 
-from moko import profile as pf
-from moko import protocol as p
+from moko_beacon import profile as pf
+from moko_beacon import protocol as p
 
 PROFILE = {
     "button_power_off": True,
