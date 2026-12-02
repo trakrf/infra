@@ -92,6 +92,15 @@ tunnel-token:
     require_tf_env
     tofu -chdir=terraform/cloudflare output -raw demo_tunnel_token
 
+# Print the ThinkPad demo box (trakrf-demo-1) Cloudflare Tunnel token, for its
+# TUNNEL_TOKEN. Sensitive — don't commit/log.
+tunnel-token-demo-1:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source scripts/ops-lib.sh
+    require_tf_env
+    tofu -chdir=terraform/cloudflare output -raw demo_1_tunnel_token
+
 # Plan and apply AWS infrastructure (Route53, EKS)
 aws: (_backend-conf "terraform/aws")
     @echo "Planning AWS infrastructure..."
