@@ -4,16 +4,15 @@
      reboot was sent (the unit's TLS + auth worked), and
   2. at least one message on `<topic base>/<client id>/reads` (it is publishing).
 
-A message alone is not enough: the shared user's ACL lets anyone publish there.
-
-An operator with no cluster access cannot read the broker log. With
-`log_check=False` the result goes by reads alone and says so; that is the
-weaker check.
+The explicit reads mode needs a fresh, non-retained GL-S10 message identifying
+this unit on its exact topic. It proves publishing, not an independently logged
+client connection: another authorized publisher could impersonate the payload.
 """
 
 from __future__ import annotations
 
 import re
+import json
 import secrets
 import ssl
 import subprocess
@@ -25,6 +24,10 @@ from dataclasses import dataclass
 from gls10.creds import PORT, BrokerCreds
 
 _CONNECT = re.compile(r"^(\d+): New client connected from (\S+) as (\S+) ")
+
+
+class VerificationError(Exception):
+    pass
 
 
 @dataclass(frozen=True)
@@ -42,6 +45,20 @@ class Result:
     @property
     def passed(self) -> bool:
         return self.reads > 0 and (self.connect is not None or not self.log_checked)
+
+
+def is_unit_read(msg, cid: str) -> bool:
+    """Ignore stale retained messages, foreign devices and non-scan payloads."""
+    if msg.retain:
+        return False
+    try:
+        payload = json.loads(msg.payload)
+    except (ValueError, UnicodeDecodeError):
+        return False
+    return (isinstance(payload, dict)
+            and str(payload.get("dev_ble_mac", "")).replace(":", "").upper() == cid
+            and isinstance(payload.get("dev_list"), list)
+            and bool(payload["dev_list"]))
 
 
 def find_connect(log: str, cid: str, since: int) -> Connect | None:
@@ -70,6 +87,8 @@ class ReadsWatcher:
         self.arrivals: list[float] = []  # epoch seconds
         self.error: str | None = None
         self._lock = threading.Lock()
+        self._ready = threading.Event()
+        cid = topic.split("/")[-2]
         self._c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2,
                               client_id=f"gls10-verify-{secrets.token_hex(3)}")
         self._c.username_pw_set(creds.username, creds.password)
@@ -78,14 +97,23 @@ class ReadsWatcher:
         def on_connect(client, _ud, _flags, rc, _props):
             if rc.is_failure:
                 self.error = f"verifier could not connect: {rc}"
+                self._ready.set()
             else:
                 client.subscribe(topic, qos=0)
 
-        def on_message(_client, _ud, _msg):
+        def on_subscribe(_client, _ud, _mid, reasons, _props):
+            if any(reason.is_failure for reason in reasons):
+                self.error = "verifier subscription was refused; check broker ACLs for this org topic"
+            self._ready.set()
+
+        def on_message(_client, _ud, msg):
+            if msg.topic != topic or not is_unit_read(msg, cid):
+                return
             with self._lock:
                 self.arrivals.append(time.time())
 
         self._c.on_connect = on_connect
+        self._c.on_subscribe = on_subscribe
         self._c.on_message = on_message
         self._host = creds.host
 
@@ -96,6 +124,10 @@ class ReadsWatcher:
     def __enter__(self) -> ReadsWatcher:
         self._c.connect(self._host, PORT, keepalive=60)
         self._c.loop_start()
+        if not self._ready.wait(15) or self.error:
+            self._c.disconnect()
+            self._c.loop_stop()
+            raise VerificationError(self.error or "verifier timed out waiting for the topic subscription")
         return self
 
     def __exit__(self, *exc) -> None:
