@@ -66,7 +66,7 @@ def _parser() -> argparse.ArgumentParser:
             sp.add_argument("--env", choices=ENVS, required=True)
         if name in ("apply", "batch", "verify"):
             sp.add_argument("--verify-seconds", type=float, default=60)
-            sp.add_argument("--topic-base", default="trakrf.id")
+            sp.add_argument("--topic-base", help="watch one org slug only (default: every org)")
         if name != "verify":
             sp.add_argument("--password-env", default=DEFAULT_PASSWORD_ENV)
             sp.add_argument("--password-file", type=Path)

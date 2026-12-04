@@ -35,7 +35,11 @@ other MACs are fixed offsets from it:
 | Ethernet  | base + 3   | `C4:DE:E2:29:A1:77`                |
 
 The BLE MAC is what `--mac` takes. It is also the unit's MQTT client id, and the
-middle segment of its topics: `trakrf.id/C4DEE229A176/{cmds,reads,resps}`.
+middle segment of its topics: `<org-slug>/C4DEE229A176/{cmds,reads,resps}`.
+
+`--topic-base` is the org's slug and is required on `provision` and `recert`.
+The app only accepts a scan-device topic that starts with the org slug, so a
+unit written with any other prefix publishes reads that go nowhere.
 
 Device payloads carry a `dev_wifi_sta_mac` field that stays the Wi-Fi MAC even
 when the unit is on Ethernet. Identify a unit by `dev_ble_mac` or the client id,
@@ -64,7 +68,7 @@ Then provision it. How depends on whether the unit already has a network.
 ### Ethernet: one pass
 
 ```sh
-uv run gls10 provision --mac C4:DE:E2:29:A1:76 --env preview
+uv run gls10 provision --mac C4:DE:E2:29:A1:76 --env preview --topic-base organized-chaos
 ```
 
 The run does the following, in order, and stops before the reboot if any write
@@ -95,7 +99,7 @@ download its certs. An out-of-box Wi-Fi unit therefore needs two passes.
 is read from `WIFI_PASS`, never from the command line:
 
 ```sh
-WIFI_PASS='...' uv run gls10 provision --mac 0C:B8:15:8F:35:92 --env preview --ssid myssid
+WIFI_PASS='...' uv run gls10 provision --mac 0C:B8:15:8F:35:92 --env preview --topic-base organized-chaos --ssid myssid
 ```
 
 This writes broker, client id, topics and Wi-Fi (`0x01`), reads them back and
@@ -106,7 +110,7 @@ verify on the broker yet, because the unit has no certs.
 pairing mode. Then run the cert step:
 
 ```sh
-uv run gls10 recert --mac 0C:B8:15:8F:35:92 --env preview
+uv run gls10 recert --mac 0C:B8:15:8F:35:92 --env preview --topic-base organized-chaos
 ```
 
 This is the same as `recert` below: cert URL, downloads, reboot and broker
@@ -128,7 +132,7 @@ Compare its subject and SHA-256 with the previous run's (today: `CN=YE2`,
 `97:65:8D:E8:...:BA:B4`). If they differ, re-cert each unit:
 
 ```sh
-uv run gls10 recert --mac C4:DE:E2:29:A1:76 --env preview
+uv run gls10 recert --mac C4:DE:E2:29:A1:76 --env preview --topic-base organized-chaos
 ```
 
 `recert` writes only the cert URL, then reboots and verifies, exactly as above.

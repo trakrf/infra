@@ -151,3 +151,8 @@ def test_missing_file_is_a_usage_error_not_a_crash(env, capsys, monkeypatch, tmp
     monkeypatch.chdir(tmp_path)
     assert cli.main(args) == cli.EXIT_USAGE
     assert "missing" in capsys.readouterr().err
+
+
+def test_topic_base_is_optional_and_unset_by_default():
+    args = cli._parser().parse_args(["verify", "--mac", "F5DD8790E84F", "--env", "preview"])
+    assert args.topic_base is None

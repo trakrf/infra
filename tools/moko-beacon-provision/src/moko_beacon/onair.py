@@ -1,6 +1,6 @@
 """Check what a tag actually advertises, as the GL-S10 gateways report it.
 
-Gateways publish JSON on `<topic base>/<gateway>/reads` with a `dev_list` of
+Gateways publish JSON on `<org slug>/<gateway>/reads` with a `dev_list` of
 sightings: {mac, rssi, ts (ms), ad (raw advertising data, hex)}. This module
 classifies each sighting of one tag into a frame, then judges the frames
 against the tag's desired state. Pure, apart from `Watcher`.
@@ -69,10 +69,17 @@ def frames_from_message(topic: str, payload: bytes, mac: str) -> list[Frame]:
         msg = json.loads(payload)
     except (ValueError, UnicodeDecodeError):
         return []
+    # The watcher hears every org's `reads` topics, and not every publisher is a
+    # GL-S10. An exception here would stop the MQTT loop, so skip any other shape.
+    devs = msg.get("dev_list") if isinstance(msg, dict) else None
     out = []
-    for e in msg.get("dev_list") or []:
-        if str(e.get("mac", "")).upper() == mac and e.get("ad"):
-            out.append(classify(e["ad"], gateway, int(e.get("ts", 0))))
+    for e in devs if isinstance(devs, list) else []:
+        if not isinstance(e, dict) or str(e.get("mac", "")).upper() != mac or not e.get("ad"):
+            continue
+        try:
+            out.append(classify(str(e["ad"]), gateway, int(e.get("ts", 0))))
+        except (TypeError, ValueError):
+            continue
     return out
 
 
@@ -151,10 +158,15 @@ def judge(frames: list[Frame], want: dict, window_s: float) -> Report:
     return rep
 
 
+def reads_filter(topic_base: str | None) -> str:
+    """Every gateway of one org, or of every org: the tag MAC does the filtering."""
+    return f"{topic_base or '+'}/+/reads"
+
+
 class Watcher:
     """Subscribe to every gateway's reads topic and keep one tag's sightings."""
 
-    def __init__(self, creds, topic_base: str, mac: str):
+    def __init__(self, creds, topic_base: str | None, mac: str):
         import paho.mqtt.client as mqtt
 
         self.mac = mac
@@ -165,7 +177,7 @@ class Watcher:
                               client_id=f"moko-beacon-verify-{secrets.token_hex(3)}")
         self._c.username_pw_set(creds.username, creds.password)
         self._c.tls_set(tls_version=ssl.PROTOCOL_TLSv1_2)
-        topic = f"{topic_base}/+/reads"
+        topic = reads_filter(topic_base)
 
         def on_connect(client, _ud, _flags, rc, _props):
             if rc.is_failure:
