@@ -12,7 +12,9 @@ changes. No GL.iNet app is involved. The tool is `tools/gl-s10-provision/`
   this machine during the run.
 - **`kubectl` pointed at the GKE cluster** (`just gcp-auth`, see `docs/ops.md`).
   The broker credentials are read from secret `trakrf-mosquitto-auth` in
-  `trakrf-<env>`; they are never printed.
+  `trakrf-<env>`; they are never printed. With no cluster access, set
+  `MQTT_USER` and `MQTT_PASS` instead. The run then cannot read the broker log,
+  so it passes on reads alone and prints `broker connect: not checked`.
 - **`uv`** installed. The first run installs Python 3.13 and the dependencies.
 - **The radio is shared.** The tool takes the same flock as ble-mcp-test's
   `bin/ble-radio-lock`, and exits 75 without sending anything if another

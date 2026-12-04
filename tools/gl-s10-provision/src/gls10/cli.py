@@ -199,7 +199,8 @@ def _write(args, proxy: str, mask: creds.Masker, say) -> int:
                                           expected, server, args.fetch_timeout, say))
                 say(f"== verify on {bc.host} (up to {args.verify_timeout:.0f}s) ==")
                 result = verify.wait_for_unit(args.env, cid, int(t0), watcher,
-                                              args.verify_timeout, say)
+                                              args.verify_timeout, say,
+                                              log_check=not bc.from_env)
         finally:
             # Printed on failure too: whether the unit fetched anything is the
             # first question when a cert step goes wrong.
@@ -209,7 +210,8 @@ def _write(args, proxy: str, mask: creds.Masker, say) -> int:
 
     say("== result ==")
     say(f"  certs fetched:     {'yes' if fetched else 'NO'}")
-    say(f"  broker connect:    {'yes' if result.connect else 'NO'}")
+    connect = "yes" if result.connect else "NO" if result.log_checked else "not checked"
+    say(f"  broker connect:    {connect}")
     say(f"  reads after it:    {result.reads}")
     if watcher.error:
         say(f"  {watcher.error}")
