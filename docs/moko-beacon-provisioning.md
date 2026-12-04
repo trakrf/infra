@@ -14,14 +14,16 @@ GL-S10 gateways. The tool is `tools/moko-beacon-provision/` (command `moko-beaco
   `.env.local`, never in this repo:
   - `NOTIFY_BLE_PASSWORD`: the Notify badges and the fobs. This is the default.
   - `MOKO_BLE_PASSWORD`: Moko's factory default, for tags nobody has re-locked.
-    The M2 (Tool Cart 1) uses this one. Use `--password-env MOKO_BLE_PASSWORD`.
-    A batch uses one password, so batch the M2 separately.
+    Use `--password-env MOKO_BLE_PASSWORD` for these tags. A batch uses one
+    password, so batch tags separately when their passwords differ.
 
   `--password-file <file>` reads it from a file instead. The password is never
   taken from the command line and never printed. A wrong password fails with
   `stayed locked after unlock`. Nothing is written in that case.
-- **`kubectl` pointed at the GKE cluster** (`just gcp-auth`, see `docs/ops.md`),
-  only for `verify`. It reads the broker login from `trakrf-mosquitto-auth`.
+- **Broker access**, only for `verify`: load `MQTT_USER` and `MQTT_PASS` locally,
+  or use `kubectl` pointed at the GKE cluster (`just gcp-auth`, see `docs/ops.md`)
+  to read `trakrf-mosquitto-auth`. Both environment variables must be set to
+  use the environment path.
 - **The radio is shared.** `moko-beacon` takes the same flock as ble-mcp-test's
   `bin/ble-radio-lock`, and exits 75 without sending anything if another session
   holds it. Tell the ble-mcp-test agent on cc2cc before a long batch.
@@ -52,8 +54,23 @@ them from 0.
 
 ## Read a tag
 
+The addresses and tag names in the examples below are synthetic; replace them
+with the badge selected for this run.
+
+If the badge MAC is unknown, discover candidates without connecting to tags or
+loading passwords:
+
 ```sh
-direnv exec ../.. uv run moko-beacon read --mac F5DD8790E84F > bob.json
+uv run python discover.py --proxy ble-proxy.example.invalid
+```
+
+This lists Notify/TrakRF names and Moko device-info advertisements, sorted by
+signal. It does not establish ownership or the model. Bring one badge close and
+confirm its MAC with `read` before applying a profile. Add `--name` for another
+advertised name; `--output /path/to/candidates.json` records the scan.
+
+```sh
+direnv exec ../.. uv run moko-beacon read --mac 020000000101 > tag-before.json
 ```
 
 The JSON has the device info (model, firmware, hardware, production date), the
@@ -85,8 +102,8 @@ A custody deployment, which was the Notify badges' original use, wants
 profile for that, rather than editing the fleet one.
 
 ```sh
-direnv exec ../.. uv run moko-beacon apply --mac F5DD8790E84F --name Bob --dry-run
-direnv exec ../.. uv run moko-beacon apply --mac F5DD8790E84F --name Bob --verify-env preview
+direnv exec ../.. uv run moko-beacon apply --mac 020000000101 --name "Tag A" --dry-run
+direnv exec ../.. uv run moko-beacon apply --mac 020000000101 --name "Tag A" --verify-env preview
 ```
 
 `apply` reads the tag, writes only the slots that differ (each one rewritten in
@@ -104,9 +121,9 @@ profile's `name`.
 A CSV of `mac[, name]`; `#` lines are comments:
 
 ```
-# Example Org, preview
-CFFBF5816BC9, Alice
-F5DD8790E84F, Bob
+# Example batch, preview
+020000000102, Tag B
+020000000101, Tag A
 ```
 
 ```sh
@@ -121,7 +138,16 @@ at the end has a row per tag, and the exit is 1 if any failed.
 ## Verify on air
 
 ```sh
-direnv exec ../.. uv run moko-beacon verify --mac F5DD8790E84F --env preview --verify-seconds 90
+direnv exec ../.. uv run moko-beacon verify --mac 020000000101 --env preview --verify-seconds 90
+```
+
+Pass `--topic-base <org-slug>` to watch that organization's gateway topics rather
+than the legacy default. With `MQTT_USER` and `MQTT_PASS` loaded locally, the
+shared credentials helper uses them without kubectl; for example:
+
+```sh
+uv run --env-file /path/to/.env.local moko-beacon verify --mac 020000000101 \
+  --env preview --topic-base example-org --verify-seconds 90
 ```
 
 This subscribes to `+/+/reads` on the env's broker, which is every org's
@@ -137,12 +163,12 @@ gateways, and decodes every advertisement of that tag that any of them reports.
 Intervals are measured per gateway, and the gateway that heard the tag most often
 is used. Gateways miss packets, so a measured interval is an upper bound. A
 gateway also reports one advertising event as a burst of sightings within a few
-hundred ms (seen on Bob at 10 s), so sightings that close together count as one
+hundred ms (seen on a bench tag at 10 s), so sightings that close together count as one
 event. Give
 the window at least three telemetry intervals: the default 60 s is enough for 10 s.
 
 Straight after a write, a tag can advertise far faster than profiled for a
-minute or two. This was seen on Bob and Dave, and both settled to the profile.
+minute or two. This was seen on two bench tags, and both settled to the profile.
 If `apply --verify-env` fails on telemetry rate alone while the read-back
 passed, wait two minutes and run `moko-beacon verify` again before investigating.
 
@@ -192,7 +218,7 @@ it: enable the Android HCI snoop log, do the action in the BeaconX Pro app, take
 
 ```sh
 uv run --project tools/moko-beacon-provision python tools/moko-beacon-provision/scripts/snoop_decode.py \
-  btsnoop_hci.log F5DD8790E84F
+  btsnoop_hci.log 020000000101
 ```
 
 Unlock responses are redacted from the output. Do not post the raw log anywhere
