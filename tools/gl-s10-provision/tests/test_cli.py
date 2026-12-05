@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import nullcontext
 
 import pytest
 
@@ -141,7 +142,7 @@ def test_provision_with_ssid_stops_after_pass_1_and_names_the_next_command(
     monkeypatch.setenv("WIFI_PASS", "wifi-pw")
     monkeypatch.setenv("BLE_MCP_RADIO_LOCK", str(tmp_path / "radio.lock"))
     monkeypatch.setattr(cli.creds, "broker_creds",
-                        lambda env: creds_mod.BrokerCreds("u", "broker-pw", "h"))
+                        lambda env, **kw: creds_mod.BrokerCreds("u", "broker-pw", "h"))
     sent = []
 
     async def fake_ble(sess, steps, expected, server, fetch_timeout, say):
@@ -150,11 +151,14 @@ def test_provision_with_ssid_stops_after_pass_1_and_names_the_next_command(
         return 0.0
 
     monkeypatch.setattr(cli, "_ble", fake_ble)
-    code = cli.main(["provision", "--mac", MAC, "--env", "preview", "--ssid", "myssid"])
+    monkeypatch.setattr(cli.verify, "ReadsWatcher", lambda *a: nullcontext())
+    code = cli.main(["provision", "--mac", MAC, "--env", "preview", "--ssid", "myssid",
+                     "--topic-base", "example-org"])
     out = capsys.readouterr().out
     assert code == cli.EXIT_NEXT_PASS
     assert p.CERT_URL not in sent and p.WIFI_CONNECT in sent
     assert f"gls10 recert --mac {MAC} --env preview" in out
+    assert "--topic-base example-org" in out
     assert "wifi-pw" not in out and "broker-pw" not in out
 
 

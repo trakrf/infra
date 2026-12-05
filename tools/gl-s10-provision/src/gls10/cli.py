@@ -9,8 +9,10 @@ A unit with a network (Ethernet) provisions in one pass. A Wi-Fi-only unit needs
 two: `provision --ssid` saves MQTT + Wi-Fi and reboots it onto Wi-Fi (exit 3);
 then put it back in pairing mode and run `recert`.
 
-Secrets never come from argv and are never printed: broker credentials are read
-from the cluster, the Wi-Fi password from WIFI_PASS. Requires ESPHOME_PROXY_HOST.
+Secrets never come from argv and are never printed: broker credentials come from
+MQTT_USER/MQTT_PASS or the cluster; Wi-Fi password from WIFI_PASS.
+`plan` prints an onboarding plan without network or credentials. Other device
+commands require ESPHOME_PROXY_HOST. Always supply the organization's topic base.
 Exit: 0 PASS, 1 FAIL, 2 usage, 3 pass 1 of 2 done (re-pair, then recert), 75 radio busy.
 """
 
@@ -18,7 +20,10 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import os
+import re
+import shlex
 import sys
 import time
 from collections.abc import Callable
@@ -31,6 +36,13 @@ from gls10.lock import RadioBusy, radio_lock
 
 EXIT_PASS, EXIT_FAIL, EXIT_USAGE, EXIT_NEXT_PASS, EXIT_BUSY = 0, 1, 2, 3, 75
 READBACK_LABELS = {p.GET_BROKER: "broker", p.GET_CLIENT_ID: "client id", p.GET_TOPICS: "topics"}
+
+
+def org_slug(value: str) -> str:
+    if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", value):
+        raise argparse.ArgumentTypeError("use the exact organization slug, e.g. example-org; "
+                                         "no slashes, wildcards or spaces")
+    return value
 
 
 class Fail(Exception):
@@ -106,9 +118,10 @@ def _parser() -> argparse.ArgumentParser:
     sub = ap.add_subparsers(dest="action", required=True)
     ca = sub.add_parser("ca", help="show the broker's issuing intermediate")
     ca.add_argument("--env", choices=creds.ENVS, required=True)
-    for name in ("info", "provision", "recert"):
+    for name in ("info", "plan", "verify", "provision", "recert"):
         sp = sub.add_parser(name)
-        sp.add_argument("--mac", required=True, help="BLE MAC (base MAC + 2)")
+        sp.add_argument("--mac", required=True, type=p.colon_mac,
+                        help="BLE MAC; use a label marked BLE MAC directly, then confirm with info")
         sp.add_argument("--scan-seconds", type=float, default=20)
         if name == "info":
             continue
@@ -117,10 +130,53 @@ def _parser() -> argparse.ArgumentParser:
         sp.add_argument("--serve-port", type=int, default=0)
         sp.add_argument("--fetch-timeout", type=float, default=60)
         sp.add_argument("--verify-timeout", type=float, default=180)
-        sp.add_argument("--topic-base", default="trakrf.id")
-        if name == "provision":
+        if name in ("plan", "verify"):
+            sp.add_argument("--topic-base", required=True, type=org_slug,
+                            help="exact TrakRF organization slug, e.g. example-org")
+        else:
+            sp.add_argument("--topic-base", default="trakrf.id")
+        if name in ("plan", "provision"):
             sp.add_argument("--ssid", help="also join this Wi-Fi; password from env WIFI_PASS")
+        if name == "plan":
+            sp.add_argument("--name", help="TrakRF reader name (default: GL-S10 <MAC>)")
     return ap
+
+
+def next_command(args, action: str) -> str:
+    command = ["gls10", action, "--mac", args.mac, "--env", args.env,
+               "--topic-base", args.topic_base]
+    if action == "provision" and args.ssid:
+        command += ["--ssid", args.ssid]
+    if args.serve_ip:
+        command += ["--serve-ip", args.serve_ip]
+    if args.serve_port:
+        command += ["--serve-port", str(args.serve_port)]
+    return shlex.join(command)
+
+
+def onboarding_plan(args) -> dict:
+    cid = p.client_id(args.mac)
+    commands = [shlex.join(["gls10", "info", "--mac", args.mac]),
+                next_command(args, "provision")]
+    if args.ssid:
+        commands += [next_command(args, "recert")]
+    return {
+        "organization": args.topic_base, "environment": args.env,
+        "broker": {"host": creds.broker_host(args.env), "port": creds.PORT,
+                   "client_id": cid, "topics": p.topics(args.topic_base, cid)},
+        "reader": {"name": args.name or f"GL-S10 {cid}", "type": "gl_s10",
+                   "transport": "mqtt", "publish_topic": p.topics(args.topic_base, cid)[1],
+                   "model": "GL-S10", "is_active": True},
+        "commands": commands,
+        "manual_steps": [
+            "Confirm the organization slug in TrakRF; this plan does not verify its existence.",
+            "Put the gateway in configuration mode before info and each write pass.",
+            "Load broker credentials locally; Wi-Fi pass 1 also requires WIFI_PASS.",
+            "Register the reader in the selected TrakRF organization using the reader fields.",
+            "Map the gateway's antenna-1 scan point to its physical location.",
+            "Register each badge's BLE MAC as an asset tag; check Live Reads.",
+        ],
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -131,6 +187,11 @@ def main(argv: list[str] | None = None) -> int:
         print(mask(s), flush=True)
 
     try:
+        if args.action == "plan":
+            print(json.dumps(onboarding_plan(args), indent=2))
+            return EXIT_PASS
+        if args.action == "verify":
+            return _observe(args, mask, say)
         if args.action == "ca":
             _, inter = certs.bundle_for(creds.broker_host(args.env))
             say(f"{creds.broker_host(args.env)} is signed by {certs.describe(inter)}")
@@ -145,9 +206,22 @@ def main(argv: list[str] | None = None) -> int:
     except RadioBusy as e:
         say(str(e))
         return EXIT_BUSY
-    except (Fail, DeviceNotFound) as e:
+    except (Fail, DeviceNotFound, certs.CertError, verify.VerificationError, OSError) as e:
         say(f"FAIL: {e}")
         return EXIT_FAIL
+
+
+def _observe(args, mask, say) -> int:
+    bc = creds.broker_creds(args.env)
+    mask.add(bc.password)
+    cid = p.client_id(args.mac)
+    topic = p.topics(args.topic_base, cid)[1]
+    with verify.ReadsWatcher(bc, topic) as watcher:
+        say(f"  broker authentication and subscription: OK ({topic})")
+        result = verify.wait_for_unit(args.env, cid, time.time(), watcher,
+                                      args.verify_timeout, say, log_check=False)
+    say(f"{'PASS' if result.passed else 'FAIL'} {cid} (publishing; broker connection log not checked)")
+    return EXIT_PASS if result.passed else EXIT_FAIL
 
 
 async def _info(args, proxy: str, say) -> int:
@@ -166,6 +240,9 @@ def _write(args, proxy: str, mask: creds.Masker, say) -> int:
     cid = p.client_id(args.mac)
     bc = creds.broker_creds(args.env)
     mask.add(bc.password)
+    source, mode = ("environment", "reads") if bc.from_env else ("cluster", "broker")
+    say(f"  credentials: {source}; verification: {mode}")
+    say(f"  organization: {args.topic_base}; reads topic: {p.topics(args.topic_base, cid)[1]}")
     wifi = None
     if getattr(args, "ssid", None):
         pw = os.environ.get("WIFI_PASS")
@@ -176,6 +253,9 @@ def _write(args, proxy: str, mask: creds.Masker, say) -> int:
         wifi = (args.ssid, pw)
 
     if wifi:
+        # Reject a bad broker login before saving it on a Wi-Fi-only unit.
+        with verify.ReadsWatcher(bc, p.topics(args.topic_base, cid)[1]):
+            say("  broker authentication and topic subscription: OK")
         return _wifi_pass1(args, proxy, bc, cid, wifi, say)
 
     bundle, inter = certs.bundle_for(bc.host)
@@ -212,9 +292,17 @@ def _write(args, proxy: str, mask: creds.Masker, say) -> int:
     say(f"  certs fetched:     {'yes' if fetched else 'NO'}")
     connect = "yes" if result.connect else "NO" if result.log_checked else "not checked"
     say(f"  broker connect:    {connect}")
-    say(f"  reads after it:    {result.reads}")
+    say(f"  matching reads:    {result.reads}")
     if watcher.error:
         say(f"  {watcher.error}")
+    if not fetched:
+        if not server.log:
+            say("  No HTTP requests reached the certificate server.")
+        say("  Check that the gateway joined the intended 2.4 GHz Wi-Fi (SSID and password),")
+        say("  then check LAN access to this computer, client isolation and its firewall.")
+        say("  Use --serve-ip/--serve-port if the gateway needs a different reachable address or port.")
+        say("  Re-enter configuration mode to retry only the certificate step:")
+        say(f"    {next_command(args, 'recert')}")
     ok = fetched and result.passed
     say(f"{'PASS' if ok else 'FAIL'} {cid}")
     return EXIT_PASS if ok else EXIT_FAIL
@@ -233,8 +321,7 @@ def _wifi_pass1(args, proxy: str, bc: creds.BrokerCreds, cid: str,
     say(f"  MQTT settings and Wi-Fi {wifi[0]!r} saved; the unit is rebooting to join Wi-Fi.")
     say("  It cannot fetch certs until it is on the network. Put it back in pairing mode")
     say("  (hold Reset while powering on), then run:")
-    tb = "" if args.topic_base == "trakrf.id" else f" --topic-base {args.topic_base}"
-    say(f"    gls10 recert --mac {p.colon_mac(args.mac)} --env {args.env}{tb}")
+    say(f"    {next_command(args, 'recert')}")
     return EXIT_NEXT_PASS
 
 
