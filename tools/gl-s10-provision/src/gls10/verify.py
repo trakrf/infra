@@ -5,6 +5,10 @@
   2. at least one message on `<topic base>/<client id>/reads` (it is publishing).
 
 A message alone is not enough: the shared user's ACL lets anyone publish there.
+
+An operator with no cluster access cannot read the broker log. With
+`log_check=False` the result goes by reads alone and says so; that is the
+weaker check.
 """
 
 from __future__ import annotations
@@ -33,10 +37,11 @@ class Connect:
 class Result:
     connect: Connect | None
     reads: int
+    log_checked: bool = True
 
     @property
     def passed(self) -> bool:
-        return self.connect is not None and self.reads > 0
+        return self.reads > 0 and (self.connect is not None or not self.log_checked)
 
 
 def find_connect(log: str, cid: str, since: int) -> Connect | None:
@@ -99,9 +104,20 @@ class ReadsWatcher:
 
 
 def wait_for_unit(env: str, cid: str, since: int, watcher: ReadsWatcher, timeout: float,
-                  say: Callable[[str], None], poll: float = 5.0) -> Result:
-    """Poll until the unit has connected since `since` and published after connecting."""
+                  say: Callable[[str], None], poll: float = 5.0,
+                  log_check: bool = True) -> Result:
+    """Poll until the unit has connected since `since` and published after connecting.
+
+    With `log_check=False`, poll until it has published since `since`.
+    """
     deadline = time.monotonic() + timeout
+    if not log_check:
+        say("  broker log not checked (no cluster access): going by reads only")
+        while True:
+            reads = watcher.reads_since(since)
+            if reads or time.monotonic() >= deadline or watcher.error:
+                return Result(connect=None, reads=reads, log_checked=False)
+            time.sleep(poll)
     connect: Connect | None = None
     while True:
         if connect is None:

@@ -51,3 +51,21 @@ def test_result_requires_both_connect_and_reads():
     assert verify.Result(connect=c, reads=1).passed
     assert not verify.Result(connect=None, reads=3).passed
     assert not verify.Result(connect=c, reads=0).passed
+
+
+def _no_log(env, since):
+    raise AssertionError("broker log was read")
+
+
+def test_without_the_log_reads_after_the_reboot_pass(monkeypatch):
+    monkeypatch.setattr(verify, "broker_log", _no_log)
+    r = verify.wait_for_unit("preview", "0CB8151E683A", 1795014475, FakeWatcher([1795014480.0]),
+                             timeout=0, say=lambda s: None, poll=0, log_check=False)
+    assert r.passed and r.connect is None and not r.log_checked
+
+
+def test_without_the_log_reads_before_the_reboot_do_not_count(monkeypatch):
+    monkeypatch.setattr(verify, "broker_log", _no_log)
+    r = verify.wait_for_unit("preview", "0CB8151E683A", 1795014475, FakeWatcher([1795014470.0]),
+                             timeout=0, say=lambda s: None, poll=0, log_check=False)
+    assert not r.passed

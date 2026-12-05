@@ -1,9 +1,14 @@
-"""Broker credentials, read from the cluster at run time and never displayed."""
+"""Broker credentials, read at run time and never displayed.
+
+From MQTT_USER / MQTT_PASS when both are set (an operator with no cluster
+access), otherwise from the cluster secret.
+"""
 
 from __future__ import annotations
 
 import base64
 import json
+import os
 import re
 import subprocess
 from collections.abc import Callable
@@ -25,6 +30,7 @@ class BrokerCreds:
     username: str
     password: str = field(repr=False)
     host: str
+    from_env: bool = False  # no cluster access: verify cannot read the broker log
 
     @property
     def uri(self) -> str:
@@ -40,6 +46,9 @@ def _kubectl(argv: list[str]) -> str:
 
 def broker_creds(env: str, runner: Callable[[list[str]], str] = _kubectl) -> BrokerCreds:
     host = broker_host(env)
+    user, pw = os.environ.get("MQTT_USER"), os.environ.get("MQTT_PASS")
+    if user and pw:
+        return BrokerCreds(user, pw, host, from_env=True)
     raw = runner(["kubectl", "-n", f"trakrf-{env}", "get", "secret", SECRET, "-o", "json"])
     data = json.loads(raw)["data"]
     dec = lambda k: base64.b64decode(data[k]).decode()  # noqa: E731

@@ -7,6 +7,12 @@ from gls10 import creds, plan
 from gls10 import protocol as p
 
 
+@pytest.fixture(autouse=True)
+def _no_broker_login_in_env(monkeypatch):
+    monkeypatch.delenv("MQTT_USER", raising=False)
+    monkeypatch.delenv("MQTT_PASS", raising=False)
+
+
 def _secret(user, pw):
     enc = lambda s: base64.b64encode(s.encode()).decode()  # noqa: E731
     return json.dumps({"data": {"username": enc(user), "password": enc(pw), "passwd": enc("x")}})
@@ -25,6 +31,14 @@ def test_broker_creds_come_from_the_env_namespace_secret():
     assert (c.username, c.password, c.host) == ("trakrf-mqtt", "s3cr3t/pw",
                                                 "mqtt.preview.gke.trakrf.id")
     assert c.uri == "mqtts://trakrf-mqtt:s3cr3t/pw@mqtt.preview.gke.trakrf.id:8883"
+
+
+def test_broker_creds_come_from_the_environment_without_kubectl(monkeypatch):
+    monkeypatch.setenv("MQTT_USER", "op")
+    monkeypatch.setenv("MQTT_PASS", "pw")
+    c = creds.broker_creds("preview", runner=lambda a: pytest.fail("kubectl was called"))
+    assert (c.username, c.password, c.host, c.from_env) == (
+        "op", "pw", "mqtt.preview.gke.trakrf.id", True)
 
 
 def test_creds_repr_never_shows_the_password():
