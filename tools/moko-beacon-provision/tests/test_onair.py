@@ -114,3 +114,16 @@ def test_wrong_minor_and_leftover_tlm_and_missing_battery():
 def test_no_battery_at_all():
     rep = onair.judge(frames({"ibeacon": 1000}), WANT, 60)
     assert "no battery reading decoded" in rep.problems
+
+
+def test_the_watcher_listens_to_every_org_unless_narrowed():
+    assert onair.reads_filter(None) == "+/+/reads"
+    assert onair.reads_filter("organized-chaos") == "organized-chaos/+/reads"
+
+
+def test_messages_that_are_not_gl_s10_reads_are_skipped_not_raised():
+    for payload in (b"[1, 2]", b'"x"', b"7", b"null", b'{"dev_list": 5}', b'{"dev_list": [1]}',
+                    b'{"dev_list": [{"mac": "%s", "ad": "0201", "ts": "x"}]}' % MAC.encode(),
+                    b'{"dev_list": [{"mac": "%s"}]}' % MAC.encode(),
+                    b'{"dev_list": [{"mac": "%s", "ad": ""}]}' % MAC.encode()):
+        assert onair.frames_from_message("some-org/gw/reads", payload, MAC) == []
