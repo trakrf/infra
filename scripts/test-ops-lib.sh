@@ -50,15 +50,45 @@ else
   bad "echoes the pod name (got '$out')"
 fi
 
-# Empty stdout is how kubectl reports "no pods matched" for this jsonpath.
-kubectl() { echo -n ""; }
-cnpg_primary_pod trakrf-preview >/dev/null 2>&1
-check "rejects an empty result" $? 1
+# Real `-o name` output carries a `pod/` prefix; strip it, and take only the
+# first line if more than one pod matches.
+kubectl() { printf 'pod/trakrf-db-preview-2\npod/trakrf-db-preview-3\n'; }
+out=$(cnpg_primary_pod trakrf-preview 2>/dev/null)
+if [ "$out" = "trakrf-db-preview-2" ]; then
+  ok "strips the pod/ prefix and keeps the first match"
+else
+  bad "strips the pod/ prefix and keeps the first match (got '$out')"
+fi
 
-# A hard kubectl failure (bad ns, auth expired) must not be swallowed.
-kubectl() { return 1; }
-cnpg_primary_pod trakrf-preview >/dev/null 2>&1
-check "rejects a kubectl failure" $? 1
+# Empty stdout with exit 0 is how `-o name` reports "no pods matched".
+kubectl() { echo -n ""; }
+err=$(cnpg_primary_pod trakrf-preview 2>&1 >/dev/null); rc=$?
+check "rejects an empty result" $rc 1
+case "$err" in
+  *"no CNPG primary found in trakrf-preview"*) ok "empty result says no CNPG primary" ;;
+  *) bad "empty result says no CNPG primary (got '$err')" ;;
+esac
+
+# A hard kubectl failure (expired login, bad context) must not be swallowed,
+# and must not be reported as a missing primary.
+kubectl() {
+  echo "Reauthentication failed. cannot prompt during non-interactive execution." >&2
+  return 1
+}
+err=$(cnpg_primary_pod trakrf-preview 2>&1 >/dev/null); rc=$?
+check "rejects a kubectl failure" $rc 1
+case "$err" in
+  *"no CNPG primary"*) bad "kubectl failure is not reported as no primary (got '$err')" ;;
+  *) ok "kubectl failure is not reported as no primary" ;;
+esac
+case "$err" in
+  *"Reauthentication failed"*) ok "kubectl failure passes kubectl's stderr through" ;;
+  *) bad "kubectl failure passes kubectl's stderr through (got '$err')" ;;
+esac
+case "$err" in
+  *"just gcp-auth"*) ok "kubectl failure points at just gcp-auth" ;;
+  *) bad "kubectl failure points at just gcp-auth (got '$err')" ;;
+esac
 
 cnpg_primary_pod >/dev/null 2>&1
 check "rejects a missing namespace arg" $? 1
