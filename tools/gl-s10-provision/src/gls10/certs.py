@@ -1,9 +1,10 @@
 """The three files a GL-S10 fetches on a cert update.
 
-  ca.crt      the intermediate that directly signs the broker's leaf. The unit
-              pins that one cert -- not the root, not a bundle -- so when Let's
-              Encrypt renews onto a different intermediate, every unit must be
-              re-certed.
+  ca.crt      Let's Encrypt's Root YE, which every current intermediate
+              (YE1, YE2, YE3) chains to. Pinning the root rather than the
+              intermediate means a renewal onto a different intermediate does
+              not strand the units. A single cert only: firmware 3.0.3 rejects
+              a bundle.
   client.crt  a throwaway self-signed cert. The broker does not ask for client
   client.key  certs, but the unit refuses an update without all three files.
 """
@@ -23,6 +24,30 @@ from cryptography.x509.oid import NameOID
 
 class CertError(Exception):
     pass
+
+
+# Root YE, from https://letsencrypt.org/certificates/. Self-signed, valid to
+# 2045. Only the broker's ECDSA leaf chains here (certificate.yaml pins P-256);
+# an RSA leaf would chain to Root YR instead and the units would not connect.
+ROOT_YE_SHA256 = (
+    "E1:4F:FC:AD:5B:00:25:73:10:06:CA:A4:3A:12:1A:22:"
+    "D8:E9:70:0F:4F:B9:CF:85:2F:02:A7:08:AA:5D:56:66"
+)
+ROOT_YE_PEM = b"""\
+-----BEGIN CERTIFICATE-----
+MIIB2TCCAWCgAwIBAgIRAKQCa6LvbHwg1AR+XmWmk4AwCgYIKoZIzj0EAwMwLjEL
+MAkGA1UEBhMCVVMxDTALBgNVBAoTBElTUkcxEDAOBgNVBAMTB1Jvb3QgWUUwHhcN
+MjUwOTAzMDAwMDAwWhcNNDUwOTAyMjM1OTU5WjAuMQswCQYDVQQGEwJVUzENMAsG
+A1UEChMESVNSRzEQMA4GA1UEAxMHUm9vdCBZRTB2MBAGByqGSM49AgEGBSuBBAAi
+A2IABDwS/6vhrcVqcbBo+wgdI3fwn9x7DNJJOY/lTOti0vkwuRN87RhEhTH17E7X
+yFjWsPYhIPt/wzOqxTd2b+4ZJNy9ID04YywF9U5zasDVyGSNErVNtz8uSGh5izW8
+7j77GaNCMEAwDgYDVR0PAQH/BAQDAgEGMA8GA1UdEwEB/wQFMAMBAf8wHQYDVR0O
+BBYEFKPIJlqOoUzQNWP8myPIOq5W809WMAoGCCqGSM49BAMDA2cAMGQCMHhMr8N9
+LdL1VQKs9BdV81r76eXRB6mtjuNjzk6/lBsPNToWLTDzGYgtQKO1jl63uAIwGV7m
+onyF377c+MM1oqVNs17sgu7F9YKZwgLmVbeOMDbKAXHtKMDLbiGllCcs8f47
+-----END CERTIFICATE-----
+"""
+ROOT_YE = x509.load_pem_x509_certificate(ROOT_YE_PEM)
 
 
 def fetch_chain(host: str, port: int = 8883, timeout: float = 10) -> list[x509.Certificate]:
@@ -48,6 +73,23 @@ def issuing_intermediate(chain: list[x509.Certificate]) -> x509.Certificate:
             continue
         return cand
     raise CertError(f"broker chain has no verified issuer for leaf {leaf.subject.rfc4514_string()}")
+
+
+def chains_to(chain: list[x509.Certificate], root: x509.Certificate) -> x509.Certificate:
+    """The leaf's issuing intermediate, once checked to be signed by `root`.
+
+    A unit pinned to `root` connects only if this holds, so check it before
+    serving the root rather than finding out from a unit that never connects.
+    """
+    inter = issuing_intermediate(chain)
+    try:
+        inter.verify_directly_issued_by(root)
+    except (InvalidSignature, ValueError, TypeError):
+        raise CertError(
+            f"broker intermediate {inter.subject.rfc4514_string()} is not signed by "
+            f"{root.subject.rfc4514_string()}: units pinned to it will not connect"
+        ) from None
+    return inter
 
 
 def describe(cert: x509.Certificate) -> str:
@@ -86,6 +128,7 @@ def dummy_client_pair() -> tuple[bytes, bytes]:
 
 
 def bundle_for(host: str, port: int = 8883) -> tuple[dict[str, bytes], x509.Certificate]:
-    inter = issuing_intermediate(fetch_chain(host, port))
+    """The three files, with Root YE as ca.crt, and the broker's intermediate."""
+    inter = chains_to(fetch_chain(host, port), ROOT_YE)
     crt, key = dummy_client_pair()
-    return {"ca.crt": pem(inter), "client.crt": crt, "client.key": key}, inter
+    return {"ca.crt": pem(ROOT_YE), "client.crt": crt, "client.key": key}, inter

@@ -1,6 +1,6 @@
 """gls10 -- provision GL-S10 BLE gateways without the GL.iNet app.
 
-  gls10 ca        --env preview               show the intermediate units must pin
+  gls10 ca        --env preview               check the broker still chains to the pinned root
   gls10 info      --mac <BLE MAC>              read-only: device info + MQTT config
   gls10 provision --mac <BLE MAC> --env preview [--ssid <ssid>]   (WIFI_PASS from env)
   gls10 recert    --mac <BLE MAC> --env preview
@@ -104,7 +104,7 @@ def _parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="gls10", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="action", required=True)
-    ca = sub.add_parser("ca", help="show the broker's issuing intermediate")
+    ca = sub.add_parser("ca", help="check the broker's chain leads to the root units pin")
     ca.add_argument("--env", choices=creds.ENVS, required=True)
     for name in ("info", "provision", "recert"):
         sp = sub.add_parser(name)
@@ -134,6 +134,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.action == "ca":
             _, inter = certs.bundle_for(creds.broker_host(args.env))
             say(f"{creds.broker_host(args.env)} is signed by {certs.describe(inter)}")
+            say(f"which chains to the pinned {certs.describe(certs.ROOT_YE)}")
             return EXIT_PASS
         proxy = os.environ.get("ESPHOME_PROXY_HOST")
         if not proxy:
@@ -145,7 +146,7 @@ def main(argv: list[str] | None = None) -> int:
     except RadioBusy as e:
         say(str(e))
         return EXIT_BUSY
-    except (Fail, DeviceNotFound) as e:
+    except (Fail, DeviceNotFound, certs.CertError) as e:
         say(f"FAIL: {e}")
         return EXIT_FAIL
 
@@ -179,7 +180,8 @@ def _write(args, proxy: str, mask: creds.Masker, say) -> int:
         return _wifi_pass1(args, proxy, bc, cid, wifi, say)
 
     bundle, inter = certs.bundle_for(bc.host)
-    say(f"ca.crt: {certs.describe(inter)}")
+    say(f"ca.crt: {certs.describe(certs.ROOT_YE)}")
+    say(f"  broker intermediate {certs.describe(inter)} chains to it")
     serve_ip = args.serve_ip or lan_ip_for(proxy)
 
     with CertServer(bundle, host=serve_ip, port=args.serve_port) as server:
