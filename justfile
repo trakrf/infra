@@ -203,7 +203,8 @@ ops-check:
     for ns in trakrf-preview trakrf-prod; do
         reachable=0
         for _ in 1 2 3; do
-            if kubectl get ns "$ns" >/dev/null 2>&1; then reachable=1; break; fi
+            # Namespaced, not `get ns`: gcp-dev has namespace-scoped view only.
+            if kubectl -n "$ns" get pods -o name >/dev/null 2>&1; then reachable=1; break; fi
             sleep 2
         done
         if [ "$reachable" = "1" ]; then
@@ -1194,6 +1195,37 @@ psql-super ENV QUERY="":
     echo "   postgres and will block a future migration. Prefer 'just psql {{ ENV }}'." >&2
     db_psql "$ns" "$pod" postgres "$query"
 
+# Read-only psql as `trakrf-readonly`, for gcp-dev (who has no `exec`, so
+# `just psql` is out of reach). Port-forwards to the CNPG primary on a free
+# local port and connects with the local psql client; the forward is torn
+# down on exit. Password from TRAKRF_READONLY_DB_PASSWORD_<ENV>. The role's
+# grants are SELECT-only and its sessions default to read-only.
+#
+# Interactive with no QUERY, one-shot with one.
+#   just psql-ro preview
+#   just psql-ro prod "SELECT count(*) FROM trakrf.assets;"
+psql-ro ENV QUERY="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source scripts/ops-lib.sh
+    require_env "{{ ENV }}"
+    ns="trakrf-{{ ENV }}"
+    pw_var="TRAKRF_READONLY_DB_PASSWORD_$(echo "{{ ENV }}" | tr a-z A-Z)"
+    test -n "${!pw_var:-}" || { echo "ERROR: $pw_var not set (see .env.local.sample)" >&2; exit 1; }
+    command -v psql >/dev/null || { echo "ERROR: psql not found — install the PostgreSQL client" >&2; exit 1; }
+    query={{ quote(QUERY) }}
+    pod=$(cnpg_primary_pod "$ns")
+    trap port_forward_stop EXIT
+    port_forward_start "$ns" "$pod" 5432
+    echo "→ $ns/$pod via localhost:$PF_PORT (database: trakrf, role: trakrf-readonly)" >&2
+    export PGPASSWORD="${!pw_var}"
+    args=(-h 127.0.0.1 -p "$PF_PORT" -U trakrf-readonly -d trakrf)
+    if [ -n "$query" ]; then
+        psql "${args[@]}" -v ON_ERROR_STOP=1 -c "$query"
+    else
+        psql "${args[@]}"
+    fi
+
 # CNPG cluster health plus its instance pods.
 #   just db-status prod
 db-status ENV:
@@ -1453,23 +1485,28 @@ mqtt-logs ENV:
     kubectl -n "trakrf-{{ ENV }}" logs -l app.kubernetes.io/name=trakrf-mosquitto \
         -c mosquitto --tail=100 -f
 
-# Subscribe to a topic from inside the broker pod (loopback listener, no TLS
-# setup needed). Credentials are read live from the trakrf-mosquitto-auth
-# Secret, not from the environment. Ctrl-C to stop.
-#   just mqtt-sub preview '#'
+# Subscribe to a topic on the public TLS listener as the subscribe-only
+# `trakrf-readonly` user — no cluster access needed, so it works for gcp-dev.
+# Password from MOSQUITTO_READONLY_PASSWORD. Runs mosquitto_sub in a
+# throwaway eclipse-mosquitto container, so nothing to install but docker.
+# TOPIC defaults to everything. Ctrl-C to stop.
+#   just mqtt-sub preview
 #   just mqtt-sub prod 'trakrf.id/+/tag_scan'
-mqtt-sub ENV TOPIC:
+mqtt-sub ENV TOPIC="#":
     #!/usr/bin/env bash
     set -euo pipefail
     source scripts/ops-lib.sh
     require_env "{{ ENV }}"
-    ns="trakrf-{{ ENV }}"
-    topic='{{ TOPIC }}'
-    user=$(kubectl -n "$ns" get secret trakrf-mosquitto-auth -o jsonpath='{.data.username}' | base64 -d)
-    pass=$(kubectl -n "$ns" get secret trakrf-mosquitto-auth -o jsonpath='{.data.password}' | base64 -d)
-    echo "→ $ns broker, user $user, topic $topic (Ctrl-C to stop)"
-    kubectl -n "$ns" exec -i deploy/trakrf-mosquitto -c mosquitto -- \
-        mosquitto_sub -h 127.0.0.1 -p 1883 -u "$user" -P "$pass" -t "$topic" -v
+    test -n "${MOSQUITTO_READONLY_PASSWORD:-}" || { echo "ERROR: MOSQUITTO_READONLY_PASSWORD not set (see .env.local.sample)" >&2; exit 1; }
+    host="mqtt.{{ ENV }}.gke.trakrf.id"
+    topic={{ quote(TOPIC) }}
+    echo "→ $host:8883, user trakrf-readonly, topic $topic (Ctrl-C to stop)" >&2
+    tty=(); [ -t 0 ] && tty=(-t)
+    # Password via -e, not argv, to keep it out of the host's process list.
+    docker run --rm -i ${tty[@]+"${tty[@]}"} -e MQTT_PW="$MOSQUITTO_READONLY_PASSWORD" \
+        eclipse-mosquitto:2.0.21 sh -c \
+        'exec mosquitto_sub -h "$1" -p 8883 --capath /etc/ssl/certs -u trakrf-readonly -P "$MQTT_PW" -t "$2" -v' \
+        sh "$host" "$topic"
 
 # ============================================================================
 # Worktree Support

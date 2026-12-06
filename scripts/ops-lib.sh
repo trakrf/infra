@@ -212,3 +212,56 @@ argocd_automated_set() {
     kubectl -n argocd patch application "$_ac_app" --type merge \
         -p "{\"spec\":{\"syncPolicy\":{\"automated\":${_ac_policy}}}}"
 }
+
+# port_forward_start <namespace> <pod> <remote-port>
+# Start `kubectl port-forward` in the background on a FREE local port and
+# wait until it is listening. Sets globals the caller uses, then cleans up:
+#   PF_PORT  the local port kubectl picked
+#   PF_PID   the background kubectl
+#   PF_LOG   its combined output
+# Callers should `trap port_forward_stop EXIT` straight after this succeeds.
+#
+# The local port is left to kubectl (`:5432` means "any free port"): probing
+# for a free port and then binding it races with anything else on the box.
+# Globals rather than echoed output, because a command substitution would
+# block on the backgrounded kubectl holding its stdout open.
+# PF_TIMEOUT (seconds, default 15) bounds the wait.
+port_forward_start() {
+    local _pf_ns="${1:-}" _pf_pod="${2:-}" _pf_rport="${3:-}" _pf_i
+    PF_PID="" PF_PORT="" PF_LOG=""
+    if [ -z "$_pf_ns" ] || [ -z "$_pf_pod" ] || [ -z "$_pf_rport" ]; then
+        echo "ERROR: port_forward_start requires <namespace> <pod> <remote-port>" >&2
+        return 1
+    fi
+    PF_LOG=$(mktemp) || return 1
+    kubectl -n "$_pf_ns" port-forward "pod/$_pf_pod" ":$_pf_rport" >"$PF_LOG" 2>&1 &
+    PF_PID=$!
+    for ((_pf_i = 0; _pf_i < ${PF_TIMEOUT:-15} * 10; _pf_i++)); do
+        PF_PORT=$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9]*\) .*/\1/p' "$PF_LOG" | head -n1)
+        [ -n "$PF_PORT" ] && return 0
+        if ! kill -0 "$PF_PID" 2>/dev/null; then
+            echo "ERROR: port-forward to $_pf_ns/$_pf_pod failed:" >&2
+            sed 's/^/    /' "$PF_LOG" >&2
+            port_forward_stop
+            return 1
+        fi
+        sleep 0.1
+    done
+    echo "ERROR: port-forward to $_pf_ns/$_pf_pod did not come up in ${PF_TIMEOUT:-15}s" >&2
+    port_forward_stop
+    return 1
+}
+
+# port_forward_stop
+# Kill the forward port_forward_start began and remove its log. Idempotent.
+port_forward_stop() {
+    if [ -n "${PF_PID:-}" ]; then
+        # `|| true`: callers run under set -e, and wait on a killed job
+        # returns 143, which would otherwise become the recipe's exit code.
+        kill "$PF_PID" 2>/dev/null || true
+        wait "$PF_PID" 2>/dev/null || true
+    fi
+    [ -z "${PF_LOG:-}" ] || rm -f "$PF_LOG"
+    PF_PID="" PF_PORT="" PF_LOG=""
+    return 0
+}

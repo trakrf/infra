@@ -158,7 +158,7 @@ against exactly these two names — a typo fails loudly instead of resolving
 to a namespace that does not exist.
 
 **Guard rule.** Unguarded recipes (`pods`, `logs`, `rollout`, `db-status`,
-`psql`, `mqtt-logs`, `mqtt-sub`, `argo-status`) run against both
+`psql`, `psql-ro`, `mqtt-logs`, `mqtt-sub`, `argo-status`) run against both
 environments with no confirmation prompt. That is not the same as
 read-only — `psql` in particular opens a session that owns the schema and
 can write; see the note in §5. Mutating recipes (`backend-restart`,
@@ -268,6 +268,25 @@ Unlike `psql`, this one **prompts before prod** (`confirm_prod`) and fails
 closed without a tty, so nothing scripted falls through it — set `YES=1` to
 proceed deliberately. It also prints a warning banner on stderr in both
 environments.
+
+### psql-ro — read-only, for gcp-dev
+
+```sh
+just psql-ro preview
+just psql-ro prod "SELECT count(*) FROM trakrf.organizations;"
+```
+
+Logs in as `trakrf-readonly` with `TRAKRF_READONLY_DB_PASSWORD_<ENV>`. It
+needs no `exec`: it port-forwards to the CNPG primary on a free local port,
+connects with your local `psql`, and closes the forward on exit. The role
+can only `SELECT`, and its sessions default to read-only, so writes fail.
+
+Tables with row-level security (assets, locations, tags, scans and other
+per-org tables) return no rows until you pick an org:
+
+```sql
+SET app.current_org_id = '<org id>';
+```
 
 ### Cluster health
 
@@ -510,32 +529,32 @@ sidecar. Follows; Ctrl-C to stop.
 ### Subscribe to a topic
 
 ```sh
-just mqtt-sub preview '#'
+just mqtt-sub preview
 just mqtt-sub prod 'trakrf.id/+/tag_scan'
 ```
+
+`TOPIC` defaults to `#`. This connects to the public TLS listener,
+`mqtt.<env>.gke.trakrf.id:8883`, as the subscribe-only `trakrf-readonly`
+user, so it needs no cluster access and works for `gcp-dev`. The password
+comes from `MOSQUITTO_READONLY_PASSWORD`. `mosquitto_sub` runs in a
+throwaway `eclipse-mosquitto` container, so docker is the only
+prerequisite. `-v` prints `topic payload` so you see the routing as well as
+the traffic.
 
 Raw equivalent:
 
 ```sh
-kubectl -n trakrf-prod get secret trakrf-mosquitto-auth -o jsonpath='{.data.username}' | base64 -d
-kubectl -n trakrf-prod get secret trakrf-mosquitto-auth -o jsonpath='{.data.password}' | base64 -d
-kubectl -n trakrf-prod exec -i deploy/trakrf-mosquitto -c mosquitto -- mosquitto_sub -h 127.0.0.1 -p 1883 -u '<username>' -P '<password>' -t '#' -v
+docker run --rm -it eclipse-mosquitto:2.0.21 mosquitto_sub -h mqtt.prod.gke.trakrf.id -p 8883 --capath /etc/ssl/certs -u trakrf-readonly -P '<password>' -t '#' -v
 ```
-
-This runs inside the broker pod against the loopback listener on `:1883`,
-so there is no TLS or client-cert setup to do. Credentials are read live
-from the `trakrf-mosquitto-auth` Secret in the target namespace — not from
-your environment, which on this host may hold a stale `MOSQUITTO_USER`.
-`-v` prints `topic payload` so you can see routing, not merely traffic.
 
 Always single-quote the topic: `#` starts a comment and `$SYS` expands as a
 variable in an unquoted shell word.
 
-> **Password visibility.** `mosquitto_sub` takes the password as `-P` on the
-> command line and offers no environment-variable alternative, so for the
-> few seconds the recipe runs the broker password is visible in `ps aux` to
-> any other user on the box. That is acceptable on a single-user machine.
-> Know about it before running this on a shared one.
+> **Password visibility.** `mosquitto_sub` accepts the password only as
+> `-P`. The recipe passes it into the container as an environment variable,
+> which keeps it out of the host's `ps aux`, but it is still on the
+> container's command line while the recipe runs. That is fine on a
+> single-user machine. Know about it before you run this on a shared one.
 
 ## 9. Existing recipes worth knowing
 
@@ -631,8 +650,9 @@ below this line. The usual cause is an expired gcloud login
 
 ### Recipes that need `.env.local`
 
-The ops recipes in this document deliberately need nothing but gcloud and
-kubectl. But `tofu`-backed recipes (`just gcp`, `just cloudflare`) and the
+Most ops recipes in this document need nothing but gcloud and kubectl.
+`psql-ro` and `mqtt-sub` also read the read-only passwords, which devs get
+through platform's `.env.local`. And `tofu`-backed recipes (`just gcp`, `just cloudflare`) and the
 `*-secrets` recipes read `.env.local`, which lives only in the main
 checkout. From a git worktree, run `just worktree-bootstrap` to symlink it,
 or run those from the main checkout.

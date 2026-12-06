@@ -257,6 +257,57 @@ unset policy app
 
 unset -f kubectl
 
+echo "port_forward_start / port_forward_stop:"
+
+# Stub kubectl as a real script on PATH: port_forward_start backgrounds it,
+# and the background process must be a separate pid we can watch die.
+pfdir=$(mktemp -d)
+pfstub() { printf '#!/usr/bin/env bash\n%s\n' "$1" > "$pfdir/kubectl"; chmod +x "$pfdir/kubectl"; }
+oldpath=$PATH; PATH="$pfdir:$PATH"
+
+# Happy path: kubectl announces its port the way the real one does, then holds.
+pfstub 'echo "argv: $*" >&2; echo "Forwarding from 127.0.0.1:54321 -> 5432"; echo "Forwarding from [::1]:54321 -> 5432"; exec sleep 30'
+port_forward_start trakrf-preview trakrf-db-preview-1 5432 2>/dev/null; rc=$?
+check "returns rc=0 once the forward is up" $rc 0
+if [ "${PF_PORT:-}" = "54321" ]; then ok "parses the local port"; else bad "parses the local port (got '${PF_PORT:-}')"; fi
+pid=${PF_PID:-}
+if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then ok "forward is running"; else bad "forward is running"; fi
+if grep -q -- "pod/trakrf-db-preview-1 :5432" "$PF_LOG"; then
+  ok "asks kubectl for a free local port (:5432)"
+else
+  bad "asks kubectl for a free local port (:5432) (log: $(tr '\n' ' ' < "$PF_LOG"))"
+fi
+log=$PF_LOG
+port_forward_stop
+sleep 0.2
+if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then ok "stop kills the forward"; else bad "stop kills the forward"; fi
+if [ ! -e "$log" ]; then ok "stop removes the log"; else bad "stop removes the log"; fi
+port_forward_stop; check "stop is idempotent" $? 0
+
+# kubectl dies before forwarding (RBAC denied, bad pod): fail with its stderr.
+pfstub 'echo "error: pods \"x\" is forbidden: cannot create resource pods/portforward" >&2; exit 1'
+err=$(port_forward_start trakrf-prod x 5432 2>&1); rc=$?
+check "fails when kubectl exits early" $rc 1
+case "$err" in
+  *forbidden*) ok "early failure passes kubectl's stderr through" ;;
+  *) bad "early failure passes kubectl's stderr through (got '$err')" ;;
+esac
+
+# kubectl hangs without ever forwarding: time out and leave nothing running.
+pfstub 'exec sleep 30'
+PF_TIMEOUT=1 port_forward_start trakrf-prod x 5432 >/dev/null 2>&1; rc=$?
+check "times out when no port is announced" $rc 1
+if [ -z "${PF_PID:-}" ] && ! pgrep -f "$pfdir/kubectl" >/dev/null; then
+  ok "timeout leaves no forward running"
+else
+  bad "timeout leaves no forward running"
+fi
+
+port_forward_start trakrf-prod "" 5432 >/dev/null 2>&1
+check "rejects a missing pod" $? 1
+
+PATH=$oldpath; rm -rf "$pfdir"
+
 # The psql/psql-super recipes assemble their QUERY argument in the justfile,
 # not here, so ops-lib stubs cannot reach that logic. `just --dry-run` renders
 # the recipe body (to stderr) without running it, which is enough to assert
@@ -302,6 +353,37 @@ if command -v just >/dev/null 2>&1; then
       bad "$recipe: query reaches psql as one intact argument (got '$got')"
     fi
   done
+else
+  echo "  ⏭  skipped (just not found)"
+fi
+
+# psql-ro runs a LOCAL psql through a port-forward. Stub both: kubectl answers
+# the primary lookup and fakes a forward; psql prints its argv. Asserts the
+# query arrives intact, the right port/role are used, and no forward survives.
+echo "justfile psql-ro recipe:"
+if command -v just >/dev/null 2>&1; then
+  stubdir=$(mktemp -d)
+  cat > "$stubdir/kubectl" <<'STUB'
+#!/usr/bin/env bash
+case " $* " in
+  *" port-forward "*) echo "Forwarding from 127.0.0.1:40123 -> 5432"; exec sleep 30 ;;
+  *) echo pod/fakepod ;;
+esac
+STUB
+  printf '#!/usr/bin/env bash\nprintf "PGPASSWORD=%%s\\n" "$PGPASSWORD"; printf "%%s\\n" "$@"\n' > "$stubdir/psql"
+  chmod +x "$stubdir/kubectl" "$stubdir/psql"
+  argv=$(PATH="$stubdir:$PATH" TRAKRF_READONLY_DB_PASSWORD_PREVIEW=s3cret \
+         just psql-ro preview "$mq" 2>/dev/null); rc=$?
+  check "psql-ro: exits 0" $rc 0
+  got=$(printf '%s\n' "$argv" | tail -n "$(printf '%s\n' "$mq" | wc -l)")
+  if [ "$got" = "$mq" ]; then ok "psql-ro: query reaches psql intact"; else bad "psql-ro: query reaches psql intact (got '$got')"; fi
+  for want in 40123 trakrf-readonly PGPASSWORD=s3cret ON_ERROR_STOP=1; do
+    if printf '%s\n' "$argv" | grep -qx -- "$want"; then ok "psql-ro: passes $want"; else bad "psql-ro: passes $want"; fi
+  done
+  if pgrep -f "$stubdir/kubectl" >/dev/null; then bad "psql-ro: forward torn down on exit"; else ok "psql-ro: forward torn down on exit"; fi
+  (PATH="$stubdir:$PATH"; unset TRAKRF_READONLY_DB_PASSWORD_PROD; just psql-ro prod "SELECT 1" >/dev/null 2>&1)
+  check "psql-ro: fails without the password var" $? 1
+  rm -rf "$stubdir"
 else
   echo "  ⏭  skipped (just not found)"
 fi
