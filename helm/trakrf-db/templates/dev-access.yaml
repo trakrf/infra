@@ -1,0 +1,49 @@
+{{- /*
+  Read-only namespace access for a Google Group (gcp-dev): the built-in
+  `view` ClusterRole (no Secrets, no exec, no port-forward), plus
+  port-forward to the CNPG instance pods only, for the trakrf-readonly login.
+  Lives in this chart because it is the one deployed into every env namespace.
+*/ -}}
+{{- with .Values.devAccess.group }}
+{{- $name := $.Values.fullnameOverride | default "trakrf-db" }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: dev-view
+  namespace: {{ $.Release.Namespace }}
+subjects:
+  - kind: Group
+    apiGroup: rbac.authorization.k8s.io
+    name: {{ . }}
+roleRef:
+  kind: ClusterRole
+  apiGroup: rbac.authorization.k8s.io
+  name: view
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}-portforward
+  namespace: {{ $.Release.Namespace }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods/portforward"]
+    # shortcut: names assume CNPG serials 1..instances; CNPG gives a replaced
+    # instance the next serial, so add its name here if port-forward is denied.
+    resourceNames: [{{ range $i := until (int $.Values.cluster.instances) }}{{ if $i }},{{ end }}{{ printf "%s-%d" $name (add1 $i) | quote }}{{ end }}]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}-portforward
+  namespace: {{ $.Release.Namespace }}
+subjects:
+  - kind: Group
+    apiGroup: rbac.authorization.k8s.io
+    name: {{ . }}
+roleRef:
+  kind: Role
+  apiGroup: rbac.authorization.k8s.io
+  name: {{ $name }}-portforward
+{{- end }}

@@ -56,7 +56,12 @@ data:
   # unrestricted. trakrf-mqtt stays broad (backend subscriber + TRA-906 command
   # publisher + readers — unchanged). The TRA-902 `frontend-readonly` user was
   # retired in TRA-924 (browser no longer touches the broker). TRA-857 tracks
-  # tighter per-user scoping.
+  # tighter per-user scoping. trakrf-readonly is the gcp-dev subscribe-only
+  # login; `#` does not match $SYS topics, hence the second line.
   acl: |
     user trakrf-mqtt
     topic readwrite #
+
+    user trakrf-readonly
+    topic read #
+    topic read $SYS/#

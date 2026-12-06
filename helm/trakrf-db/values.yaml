@@ -25,10 +25,18 @@ database:
 roles:
   app: trakrf-app
   migrate: trakrf-migrate
+  readonly: trakrf-readonly          # SELECT-only login for gcp-dev, via port-forward
 
 secrets:
   app: trakrf-app-credentials
   migrate: trakrf-migrate-credentials
+  readonly: trakrf-readonly-credentials
+
+# Google Group given `view` in the release namespace plus port-forward to the
+# CNPG instance pods only (for the readonly DB login). GKE Google Groups for
+# RBAC only, so set in values-gke.yaml; empty renders no RBAC.
+devAccess:
+  group: ""
 
 storage:
   size: 10Gi

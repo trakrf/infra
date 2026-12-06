@@ -55,6 +55,16 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.secrets.migrate | quote }}
                   key: password
+            - name: RO_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.readonly | quote }}
+                  key: username
+            - name: RO_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.readonly | quote }}
+                  key: password
           command:
             - /bin/sh
             - -c
@@ -86,6 +96,13 @@ spec:
                 GRANT USAGE, SELECT ON SEQUENCES TO "{{ .Values.roles.app }}";
               ALTER DEFAULT PRIVILEGES FOR ROLE "{{ .Values.roles.migrate }}" IN SCHEMA trakrf
                 GRANT EXECUTE ON FUNCTIONS TO "{{ .Values.roles.app }}";
+              -- Read-only login for gcp-dev. SELECT now AND by default
+              -- privilege, or a table a migration rebuilds loses the grant.
+              -- No BYPASSRLS, so RLS tables still need app.current_org_id.
+              GRANT CONNECT ON DATABASE {{ .Values.database.name }} TO "{{ .Values.roles.readonly }}";
+              GRANT USAGE ON SCHEMA trakrf, public TO "{{ .Values.roles.readonly }}";
+              GRANT SELECT ON ALL TABLES IN SCHEMA trakrf, public TO "{{ .Values.roles.readonly }}";
+              ALTER DEFAULT PRIVILEGES FOR ROLE "{{ .Values.roles.migrate }}" IN SCHEMA trakrf, public GRANT SELECT ON TABLES TO "{{ .Values.roles.readonly }}";
               -- The migration ledger, explicitly and read-only. The backend
               -- serves as the app role and reads it for the /health
               -- schema-drift check; unreadable, that check reports a healthy
@@ -115,4 +132,24 @@ spec:
                 END IF;
               END
               $grant$;
+              SQL
+              # Session defaults for the readonly login, set by the role on
+              # itself: trakrf-migrate has no CREATEROLE, and a role may always
+              # set its own defaults. They guard against a careless query, not a
+              # hostile one (the role can unset them); writes are blocked by the
+              # SELECT-only grants above. PGOPTIONS lets a re-run's ALTER ROLE
+              # out of the read-only default it set last time.
+              for i in $(seq 1 30); do
+                if PGUSER="$RO_USER" PGPASSWORD="$RO_PASSWORD" psql -c '\q' 2>/dev/null; then
+                  break
+                fi
+                echo "waiting for readonly role password reconcile (attempt $i)..."
+                sleep 4
+              done
+              PGUSER="$RO_USER" PGPASSWORD="$RO_PASSWORD" \
+                PGOPTIONS='-c default_transaction_read_only=off' \
+                psql -v ON_ERROR_STOP=1 <<'SQL'
+              ALTER ROLE CURRENT_USER SET default_transaction_read_only = on;
+              ALTER ROLE CURRENT_USER SET statement_timeout = '30s';
+              ALTER ROLE CURRENT_USER SET search_path = public, trakrf;
               SQL

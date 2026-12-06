@@ -3,6 +3,8 @@
 # wired before the LB Service exists. Mirrors the traefik LB pattern in
 # traefik_lb.tf — regional, EXTERNAL, PREMIUM tier, prevent_destroy.
 # A records in dns.tf depend on these IPs being stable across cluster rebuilds.
+# The descriptions still say "trakrf-ingester" on purpose: description forces
+# replacement (a new IP), and prevent_destroy then fails every apply.
 
 resource "google_compute_address" "mqtt_preview" {
   name         = "mqtt-preview-${local.name_prefix}"
@@ -10,7 +12,7 @@ resource "google_compute_address" "mqtt_preview" {
   address_type = "EXTERNAL"
   network_tier = "PREMIUM"
 
-  description = "Static LB IP for trakrf-mosquitto preview MQTT — pinned via Service.spec.loadBalancerIP (TRA-828)"
+  description = "Static LB IP for trakrf-ingester preview MQTT — pinned via Service.spec.loadBalancerIP (TRA-828)"
 
   labels = merge(local.common_labels, { ticket = "tra-828" })
 
@@ -25,7 +27,7 @@ resource "google_compute_address" "mqtt_prod" {
   address_type = "EXTERNAL"
   network_tier = "PREMIUM"
 
-  description = "Static LB IP for trakrf-mosquitto prod MQTT — pinned via Service.spec.loadBalancerIP (TRA-828)"
+  description = "Static LB IP for trakrf-ingester prod MQTT — pinned via Service.spec.loadBalancerIP (TRA-828)"
 
   labels = merge(local.common_labels, { ticket = "tra-828" })
 

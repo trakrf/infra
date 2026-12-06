@@ -21,6 +21,12 @@ resource "google_container_cluster" "main" {
     workload_pool = "${var.project_id}.svc.id.goog"
   }
 
+  # Google Groups for RBAC: RoleBindings can name a Workspace group only if it
+  # is a member of this group (name is fixed by GKE). See iam.tf.
+  authenticator_groups_config {
+    security_group = "gke-security-groups@devopstoai.com"
+  }
+
   release_channel {
     channel = "REGULAR"
   }

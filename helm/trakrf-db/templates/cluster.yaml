@@ -42,6 +42,15 @@ spec:
         createrole: false
         passwordSecret:
           name: {{ .Values.secrets.migrate | quote }}
+      - name: {{ .Values.roles.readonly | quote }}
+        ensure: present
+        login: true
+        superuser: false
+        createdb: false
+        createrole: false
+        bypassrls: false
+        passwordSecret:
+          name: {{ .Values.secrets.readonly | quote }}
 
   storage:
     size: {{ .Values.storage.size }}
