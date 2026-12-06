@@ -13,8 +13,8 @@ image:
   tag: sha-67f3dbc
 
 # Non-production APP_ENV unlocks the test-only routes (e.g.
-# /test/invitations/:id/token) that org-invite e2e specs rely on. Matches
-# Railway preview. Per-env ConfigMap actually sets this; the override here
+# /test/invitations/:id/token) that org-invite e2e specs rely on. Per-env
+# ConfigMap actually sets this; the override here
 # is the GKE-wide default that the root chart preview-env inlineValues
 # don't bother to repeat.
 config:
