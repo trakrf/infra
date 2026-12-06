@@ -134,7 +134,7 @@ jobs:
     name: alertmanager config routes to a receiver
     runs-on: ubuntu-latest
     env:
-      AMTOOL_VERSION: 0.28.1
+      AMTOOL_VERSION: 0.32.0  # matches the Alertmanager image kube-prometheus-stack 83.4.1 ships
     steps:
       - uses: actions/checkout@v4
       - name: Install amtool

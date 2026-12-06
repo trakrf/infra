@@ -34,9 +34,18 @@ prometheus:
               storage: 20Gi
 
 alertmanager:
-  # The chart default routes every alert to "null". Route them to Slack instead;
-  # the webhook URL lives in the alertmanager-slack Secret (`just
-  # alertmanager-secrets`), mounted below. See README.md for setup and rotation.
+  # The chart default routes every alert to "null". Route them to the team's
+  # Discord #alerts channel instead; the webhook URL lives in the
+  # alertmanager-discord Secret (`just alertmanager-secrets`), mounted below.
+  # See README.md for setup and rotation.
+  #
+  # The receivers use slack_configs pointed at Discord's Slack-compatible
+  # endpoint (the channel webhook URL + "/slack"), not discord_configs. This
+  # chart's prometheus-operator parses the base config strictly and its
+  # discord_configs has no webhook_url_file, so a file-based Discord receiver
+  # is rejected and the operator silently keeps serving the previous config.
+  # Switch to discord_configs once the operator supports webhook_url_file.
+  #
   # Helm merges these maps into the chart default, but replaces lists, so
   # route.routes and receivers here are the whole set; the chart's
   # inhibit_rules and templates glob are kept.
@@ -47,7 +56,7 @@ alertmanager:
       group_interval: 5m
       repeat_interval: 12h
       # Anything not matched below, including alerts with no severity label.
-      receiver: slack-warning
+      receiver: discord-warning
       routes:
         # Watchdog fires constantly by design, to prove the pipeline is alive.
         - receiver: 'null'
@@ -58,35 +67,41 @@ alertmanager:
         - receiver: 'null'
           matchers:
             - severity =~ "info|none"
-        - receiver: slack-critical
+        - receiver: discord-critical
           matchers:
             - severity = "critical"
           repeat_interval: 1h
     receivers:
       - name: 'null'
-      - name: slack-warning
+      - name: discord-warning
         slack_configs:
-          - api_url_file: /etc/alertmanager/secrets/alertmanager-slack/webhook-url
+          - api_url_file: /etc/alertmanager/secrets/alertmanager-discord/webhook-url
             send_resolved: true
-            title: '{{ template "trakrf.slack.title" . }}'
-            text: '{{ template "trakrf.slack.text" . }}'
-      - name: slack-critical
+            username: Alertmanager
+            color: '{{ if eq .Status "firing" }}#E67E22{{ else }}#2ECC71{{ end }}'
+            title: '{{ template "trakrf.chat.title" . }}'
+            text: '{{ template "trakrf.chat.text" . }}'
+      - name: discord-critical
         slack_configs:
-          - api_url_file: /etc/alertmanager/secrets/alertmanager-slack/webhook-url
+          - api_url_file: /etc/alertmanager/secrets/alertmanager-discord/webhook-url
             send_resolved: true
-            color: '{{ if eq .Status "firing" }}danger{{ else }}good{{ end }}'
-            title: '{{ template "trakrf.slack.title" . }}'
-            text: '{{ if eq .Status "firing" }}<!channel> {{ end }}{{ template "trakrf.slack.text" . }}'
+            username: Alertmanager
+            # Top-level message text becomes the Discord message content,
+            # which is where a mention pings people (not inside the embed).
+            message_text: '{{ if eq .Status "firing" }}@here{{ end }}'
+            color: '{{ if eq .Status "firing" }}#992D22{{ else }}#2ECC71{{ end }}'
+            title: '{{ template "trakrf.chat.title" . }}'
+            text: '{{ template "trakrf.chat.text" . }}'
   # Mounted by the chart at /etc/alertmanager/config/, which the chart's
   # templates glob already loads.
   templateFiles:
-    trakrf-slack.tmpl: |-
-      {{ define "trakrf.slack.title" -}}
+    trakrf-chat.tmpl: |-
+      {{ define "trakrf.chat.title" -}}
       [{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] {{ .CommonLabels.alertname }}{{ with .CommonLabels.namespace }} ({{ . }}){{ end }}
       {{- end }}
-      {{ define "trakrf.slack.text" -}}
+      {{ define "trakrf.chat.text" -}}
       {{ range .Alerts -}}
-      *{{ .Labels.severity | toUpper }}* {{ .Annotations.summary }}
+      **{{ .Labels.severity | toUpper }}** {{ .Annotations.summary }}
       {{ with .Annotations.description }}{{ . }}
       {{ end }}{{ with .Labels.pod }}pod: `{{ . }}`
       {{ end }}{{ end -}}
@@ -95,7 +110,7 @@ alertmanager:
     # Mounted at /etc/alertmanager/secrets/<name>/. The pod will not start
     # without it, so `just monitoring-bootstrap` checks for it first.
     secrets:
-      - alertmanager-slack
+      - alertmanager-discord
     resources:
       requests: { cpu: 50m,  memory: 64Mi }
       limits:   { cpu: 200m, memory: 128Mi }
