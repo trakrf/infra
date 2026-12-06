@@ -22,4 +22,6 @@ spec:
             severity: warning
           annotations:
             summary: "argocd-application-controller restarting repeatedly"
-            description: "Controller in {{ $labels.pod }} has restarted {{ $value }} times in 15m — ArgoCD syncs are likely silently failing."
+            # increase() extrapolates across the window, so $value is rarely a
+            # whole number (5.095…); round it for the message.
+            description: 'Controller in {{ $labels.pod }} has restarted {{ printf "%.0f" $value }} times in 15m — ArgoCD syncs are likely silently failing.'
