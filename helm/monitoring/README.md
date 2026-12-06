@@ -34,40 +34,48 @@ just prometheus-ui      # port-forward to :9090
 
 ## Alerting
 
-Alertmanager posts to one Slack channel through an incoming webhook.
-Routing lives in `values.yaml` under `alertmanager.config`:
+Alertmanager posts to the team's Discord `#alerts` channel through a channel
+webhook. Routing lives in `values.yaml` under `alertmanager.config`:
 
 | Alerts | Receiver | Behaviour |
 |---|---|---|
 | `Watchdog` | `null` | Fires constantly by design; never posted |
 | `severity` `info` or `none` | `null` | Advisory only; still listed in the Alertmanager UI |
-| `severity: critical` | `slack-critical` | `@channel` ping, red, repeats hourly |
-| everything else (`warning`, unlabelled) | `slack-warning` | Normal post, repeats every 12h |
+| `severity: critical` | `discord-critical` | `@here` ping, red, repeats hourly |
+| everything else (`warning`, unlabelled) | `discord-warning` | Silent post, orange, repeats every 12h |
 
-Both Slack receivers send a resolved message when the alert clears. The
-message layout is `templateFiles` → `trakrf-slack.tmpl` in `values.yaml`.
+Both receivers post a green resolved message when the alert clears. The
+message layout is `templateFiles` → `trakrf-chat.tmpl` in `values.yaml`.
 `./scripts/test-alertmanager-config.sh` (run in CI) checks the config with
 amtool and asserts the routing above.
+
+The receivers are `slack_configs` aimed at Discord's Slack-compatible
+endpoint (the webhook URL with `/slack` appended), not `discord_configs`.
+The prometheus-operator in this chart rejects a `discord_configs` receiver
+that reads its URL from a file, and when it rejects a config it keeps serving
+the previous one without any error you would notice.
 
 ### Setup
 
 The webhook URL never goes in the values. It lives in the
-`alertmanager-slack` Secret, mounted into the pod via
+`alertmanager-discord` Secret, mounted into the pod via
 `alertmanager.alertmanagerSpec.secrets` and read through `api_url_file`.
 
-1. In Slack, create an app with an incoming webhook for the alerts channel
-   (<https://api.slack.com/apps> → Incoming Webhooks).
-2. Put the URL in `.env.local` as `ALERTMANAGER_SLACK_WEBHOOK_URL`.
-3. `just alertmanager-secrets`, then `just monitoring-bootstrap gke`.
+1. In Discord, open `#alerts` → Edit Channel → Integrations → Webhooks →
+   New Webhook, and copy its URL.
+2. Put the plain URL in `.env.local` as `ALERTMANAGER_DISCORD_WEBHOOK_URL`.
+   `just alertmanager-secrets` adds the `/slack` suffix itself.
+3. `just ops-check` to confirm kubectl points at the right cluster, then
+   `just alertmanager-secrets` and `just monitoring-bootstrap gke`.
    Bootstrap refuses to run while the Secret is missing, because the
    Alertmanager pod cannot start without it.
 
 ### Rotating the webhook
 
-Regenerate the webhook in Slack, update `.env.local`, and run
+Delete the webhook in Discord, create a new one, update `.env.local`, and run
 `just alertmanager-secrets`. Alertmanager reads the file on every
 notification, so no restart or bootstrap is needed; allow about a minute for
-the kubelet to refresh the mounted Secret. Then revoke the old webhook.
+the kubelet to refresh the mounted Secret.
 
 ### Fire-testing
 
@@ -79,6 +87,8 @@ amtool alert add --alertmanager.url=http://localhost:9093 \
   alertname=ManualTest severity=warning namespace=monitoring \
   --annotation=summary="Alertmanager test, please ignore"
 ```
+
+Use `severity=critical` instead to check the `@here` ping.
 
 ## Dashboards
 

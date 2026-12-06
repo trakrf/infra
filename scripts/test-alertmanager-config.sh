@@ -49,13 +49,38 @@ route() {
 }
 
 route alertname=Watchdog severity=none                          'null'
-route alertname=ArgoCDControllerCrashLooping severity=warning   slack-warning
-route alertname=KubePodCrashLooping severity=critical           slack-critical
+route alertname=ArgoCDControllerCrashLooping severity=warning   discord-warning
+route alertname=KubePodCrashLooping severity=critical           discord-critical
 route alertname=CPUThrottlingHigh severity=info                 'null'
 # An alert with no severity label must still reach someone.
-route alertname=SomethingUnlabelled                             slack-warning
+route alertname=SomethingUnlabelled                             discord-warning
 
-# Every Slack receiver reads its webhook from a mounted Secret, never inline.
+# Only critical alerts ping the channel; warnings post silently.
+python3 - "$cfg" <<'PY2' && ok "only discord-critical pings @here" || bad "@here must be on discord-critical only"
+import sys, yaml
+r = {x["name"]: x for x in yaml.safe_load(open(sys.argv[1]))["receivers"]}
+crit = r["discord-critical"]["slack_configs"][0].get("message_text", "")
+warn = r["discord-warning"]["slack_configs"][0].get("message_text", "")
+sys.exit(0 if "@here" in crit and "@here" not in warn else 1)
+PY2
+
+# No receiver may still post to Slack itself.
+if grep -q 'alertmanager-slack\|hooks.slack.com' "$cfg" "$tmp/secrets"; then
+  bad "config still references the Slack webhook or its Secret"
+else
+  ok "no Slack webhook or Secret referenced"
+fi
+
+# The operator in this chart rejects discord_configs.webhook_url_file (strict
+# parse) and silently keeps the previous config, so Discord is reached through
+# its Slack-compatible endpoint until the operator supports it.
+if grep -q 'discord_configs' "$cfg"; then
+  bad "discord_configs is not accepted with a file-based webhook by this chart's operator"
+else
+  ok "no discord_configs (unsupported by the operator with webhook_url_file)"
+fi
+
+# Every receiver reads its webhook from a mounted Secret, never inline.
 if grep -q 'api_url:' "$cfg"; then
   bad "a receiver sets an inline api_url — the webhook must come from a Secret"
 else
