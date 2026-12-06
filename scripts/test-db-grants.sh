@@ -21,8 +21,10 @@ ok()  { echo "  ✅ $1"; pass=$((pass+1)); }
 bad() { echo "  ❌ $1"; fail=$((fail+1)); }
 
 # has "<name>" "<extended regex>" — asserts $sql matches.
+# Here-strings, never `printf | grep -q`: grep -q exits on the first match,
+# printf takes SIGPIPE, and under pipefail the check flakily reads as failed.
 has() {
-  if printf '%s' "$sql" | grep -Eq "$2"; then ok "$1"; else bad "$1"; fi
+  if grep -Eq "$2" <<<"$sql"; then ok "$1"; else bad "$1"; fi
 }
 
 if ! command -v helm >/dev/null 2>&1; then
@@ -171,7 +173,7 @@ for cluster in eks aks gke; do
   has "readonly session defaults: read-only" "SET default_transaction_read_only = on"
   has "readonly session defaults: statement_timeout" "SET statement_timeout = '30s'"
   has "readonly session defaults: search_path" "SET search_path = public, trakrf"
-  if printf '%s' "$sql" | grep -Eq 'trakrf-readonly.*(INSERT|UPDATE|DELETE)|(INSERT|UPDATE|DELETE).*trakrf-readonly'; then
+  if grep -Eq 'trakrf-readonly.*(INSERT|UPDATE|DELETE)|(INSERT|UPDATE|DELETE).*trakrf-readonly' <<<"$sql"; then
     bad "never grants readonly a write privilege"
   else
     ok "never grants readonly a write privilege"
@@ -194,7 +196,7 @@ has "binds the gcp-dev Google Group" 'name: gcp-dev@devopstoai.com'
 has "port-forward is limited to the instance pods" \
     'resourceNames: \["trakrf-db-1","trakrf-db-2"\]'
 has "port-forward is the only extra verb" 'resources: \["pods/portforward"\]'
-if printf '%s' "$sql" | grep -q 'secrets\|pods/exec'; then
+if grep -q 'secrets\|pods/exec' <<<"$sql"; then
   bad "grants nothing on secrets or exec"
 else
   ok "grants nothing on secrets or exec"
