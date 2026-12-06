@@ -79,3 +79,17 @@ prometheus-node-exporter:
       operator: Equal
       value: arm64
       effect: NoSchedule
+
+# GKE manages the control plane, and kube-proxy and kube-dns aren't reachable
+# for scraping (GKE runs kube-dns, not CoreDNS). Scraping them only produces
+# KubeControllerManagerDown / KubeSchedulerDown / KubeProxyDown (critical,
+# @here every hour) and TargetDown{job="coredns"}, which never clear.
+# Disabling them also drops their alert rules.
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+coreDns:
+  enabled: false
