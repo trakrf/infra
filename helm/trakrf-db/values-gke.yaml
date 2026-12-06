@@ -17,6 +17,9 @@ affinity:
       value: arm64
       effect: NoSchedule
 
+devAccess:
+  group: gcp-dev@devopstoai.com
+
 backups:
   enabled: true
   # bucket + gcpServiceAccountEmail are injected by the root chart at

@@ -39,9 +39,9 @@ render() {
     gke) helm template helm/trakrf-db \
            -f helm/trakrf-db/values.yaml -f "helm/trakrf-db/values-$1.yaml" \
            --set backups.gcpServiceAccountEmail=fake@example.iam.gserviceaccount.com \
-           --set backups.bucket=gs://fake ;;
+           --set backups.bucket=gs://fake "${@:2}" ;;
     *)   helm template helm/trakrf-db \
-           -f helm/trakrf-db/values.yaml -f "helm/trakrf-db/values-$1.yaml" ;;
+           -f helm/trakrf-db/values.yaml -f "helm/trakrf-db/values-$1.yaml" "${@:2}" ;;
   esac
 }
 
@@ -159,11 +159,52 @@ for cluster in eks aks gke; do
       'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA trakrf'
   has "sets default privileges"        'ALTER DEFAULT PRIVILEGES FOR ROLE'
 
+  # Read-only role for gcp-dev. SELECT on existing tables AND by default
+  # privilege, or a table a migration rebuilds loses the grant.
+  has "manages a trakrf-readonly login role" 'name: "trakrf-readonly"'
+  has "grants readonly USAGE on trakrf + public" \
+      'GRANT USAGE ON SCHEMA trakrf, public TO "trakrf-readonly"'
+  has "grants readonly SELECT on existing tables" \
+      'GRANT SELECT ON ALL TABLES IN SCHEMA trakrf, public TO "trakrf-readonly"'
+  has "grants readonly SELECT by default privilege" \
+      'IN SCHEMA trakrf, public GRANT SELECT ON TABLES TO "trakrf-readonly"'
+  has "readonly session defaults: read-only" "SET default_transaction_read_only = on"
+  has "readonly session defaults: statement_timeout" "SET statement_timeout = '30s'"
+  has "readonly session defaults: search_path" "SET search_path = public, trakrf"
+  if printf '%s' "$sql" | grep -Eq 'trakrf-readonly.*(INSERT|UPDATE|DELETE)|(INSERT|UPDATE|DELETE).*trakrf-readonly'; then
+    bad "never grants readonly a write privilege"
+  else
+    ok "never grants readonly a write privilege"
+  fi
+
   # What psql receives is not what helm renders: the kubelet expands the
   # container command first. Checked separately below.
   while IFS='|' read -r verdict name; do
     if [ "$verdict" = ok ]; then ok "$name"; else bad "$name"; fi
   done < <(kube_expanded_checks <(printf '%s' "$sql"))
+done
+
+# gcp-dev namespace access (GKE Google Groups for RBAC). Only the gke overlay
+# names a group; the others must render no RBAC at all.
+echo "dev access RBAC (gke):"
+sql=$(render gke --set cluster.instances=2 2>&1)
+has "binds gcp-dev to the built-in view ClusterRole" \
+    '^  name: view$'
+has "binds the gcp-dev Google Group" 'name: gcp-dev@devopstoai.com'
+has "port-forward is limited to the instance pods" \
+    'resourceNames: \["trakrf-db-1","trakrf-db-2"\]'
+has "port-forward is the only extra verb" 'resources: \["pods/portforward"\]'
+if printf '%s' "$sql" | grep -q 'secrets\|pods/exec'; then
+  bad "grants nothing on secrets or exec"
+else
+  ok "grants nothing on secrets or exec"
+fi
+for cluster in eks aks; do
+  if render "$cluster" | grep -q 'kind: RoleBinding'; then
+    bad "$cluster renders no dev RoleBinding"
+  else
+    ok "$cluster renders no dev RoleBinding"
+  fi
 done
 
 echo

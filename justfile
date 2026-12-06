@@ -259,14 +259,18 @@ db-secrets:
     @test -n "${TRAKRF_APP_DB_PASSWORD_PROD:-}" || { echo "ERROR: TRAKRF_APP_DB_PASSWORD_PROD not set in .env.local"; exit 1; }
     @test -n "${TRAKRF_MIGRATE_DB_PASSWORD_PREVIEW:-}" || { echo "ERROR: TRAKRF_MIGRATE_DB_PASSWORD_PREVIEW not set in .env.local"; exit 1; }
     @test -n "${TRAKRF_MIGRATE_DB_PASSWORD_PROD:-}" || { echo "ERROR: TRAKRF_MIGRATE_DB_PASSWORD_PROD not set in .env.local"; exit 1; }
-    @just _db-secret app     trakrf-preview "${TRAKRF_APP_DB_PASSWORD_PREVIEW}"
-    @just _db-secret app     trakrf-prod    "${TRAKRF_APP_DB_PASSWORD_PROD}"
-    @just _db-secret migrate trakrf-preview "${TRAKRF_MIGRATE_DB_PASSWORD_PREVIEW}"
-    @just _db-secret migrate trakrf-prod    "${TRAKRF_MIGRATE_DB_PASSWORD_PROD}"
+    @test -n "${TRAKRF_READONLY_DB_PASSWORD_PREVIEW:-}" || { echo "ERROR: TRAKRF_READONLY_DB_PASSWORD_PREVIEW not set in .env.local"; exit 1; }
+    @test -n "${TRAKRF_READONLY_DB_PASSWORD_PROD:-}" || { echo "ERROR: TRAKRF_READONLY_DB_PASSWORD_PROD not set in .env.local"; exit 1; }
+    @just _db-secret app      trakrf-preview "${TRAKRF_APP_DB_PASSWORD_PREVIEW}"
+    @just _db-secret app      trakrf-prod    "${TRAKRF_APP_DB_PASSWORD_PROD}"
+    @just _db-secret migrate  trakrf-preview "${TRAKRF_MIGRATE_DB_PASSWORD_PREVIEW}"
+    @just _db-secret migrate  trakrf-prod    "${TRAKRF_MIGRATE_DB_PASSWORD_PROD}"
+    @just _db-secret readonly trakrf-preview "${TRAKRF_READONLY_DB_PASSWORD_PREVIEW}"
+    @just _db-secret readonly trakrf-prod    "${TRAKRF_READONLY_DB_PASSWORD_PROD}"
     @echo "Secrets applied. Both envs native in their namespaces (no reflector)."
 
 # Helper: create one CNPG role credential Secret.
-#   ROLE : "app" | "migrate"   → produces Secret `trakrf-<ROLE>-credentials`
+#   ROLE : "app" | "migrate" | "readonly" → produces Secret `trakrf-<ROLE>-credentials`
 #   NS   : namespace to create the Secret in
 #   PW   : password
 _db-secret ROLE NS PW:
@@ -285,6 +289,9 @@ _db-secret ROLE NS PW:
 #   MOSQUITTO_PASSWORD   generate with `openssl rand -hex 32`
 #                        (base64 has /+ which breaks URL-composed DSNs;
 #                        see feedback_db_password_alphabet)
+#   MOSQUITTO_READONLY_PASSWORD  for the subscribe-only `trakrf-readonly` user
+#                        (ACL in helm/trakrf-mosquitto). Only its hash lands in
+#                        the Secret; hand the password out via the password manager.
 # Idempotent. Re-running rotates the Secret; Stakater Reloader bounces both
 # env pods automatically (the trakrf-mosquitto Deployment carries the
 # `reloader.stakater.com/auto: "true"` annotation).
@@ -294,11 +301,14 @@ mosquitto-secrets:
     @kubectl create namespace trakrf-prod --dry-run=client -o yaml | kubectl apply -f -
     @test -n "${MOSQUITTO_USER:-}" || { echo "ERROR: MOSQUITTO_USER not set in .env.local"; exit 1; }
     @test -n "${MOSQUITTO_PASSWORD:-}" || { echo "ERROR: MOSQUITTO_PASSWORD not set in .env.local"; exit 1; }
+    @test -n "${MOSQUITTO_READONLY_PASSWORD:-}" || { echo "ERROR: MOSQUITTO_READONLY_PASSWORD not set in .env.local"; exit 1; }
     @# Use a throwaway eclipse-mosquitto container so we don't depend on a host
     @# mosquitto_passwd binary. Builds the hashed password_file for the shared
-    @# trakrf-mqtt user, then folds it into a Secret alongside the literal creds.
+    @# trakrf-mqtt user plus trakrf-readonly (no -c: append), then folds it into
+    @# a Secret alongside the literal shared creds.
     @PASSWD_FILE=$(docker run --rm eclipse-mosquitto:2.0.21 sh -c \
       "mosquitto_passwd -b -c /tmp/passwd '${MOSQUITTO_USER}' '${MOSQUITTO_PASSWORD}' >/dev/null; \
+       mosquitto_passwd -b /tmp/passwd trakrf-readonly '${MOSQUITTO_READONLY_PASSWORD}' >/dev/null; \
        cat /tmp/passwd") && \
      kubectl create secret generic trakrf-mosquitto-auth -n trakrf-system \
        --from-literal=passwd="$PASSWD_FILE" \
