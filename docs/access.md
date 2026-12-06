@@ -15,8 +15,9 @@ the first time you do it, then replace the TODO with what actually worked.
   GCP are free Cloud Identity users (§3.1). Mail goes through forwarding
   addresses, not mailboxes.
 - **Grants live in git.** A grant you can't see in a reviewed file is a grant
-  nobody will remember to revoke. Until the grants are in Terraform (§3.2),
-  record every manual grant in the roster (§2).
+  nobody will remember to revoke. Project roles are bound to Workspace groups
+  in Terraform (§3.2); a person's access is their group membership. Record
+  every grant that is still made by hand in the roster (§2).
 - **Shared secrets are known, listed, and have a rotation recipe.** §5 is
   the complete list. If you add a shared secret, add a row.
 
@@ -29,9 +30,15 @@ preview/prod boundary is Kubernetes RBAC, not a GCP role.
 
 | Role | GCP project IAM | Kubernetes | Notes |
 | --- | --- | --- | --- |
-| **Admin** | `roles/owner` | cluster-admin (implied by owner) | Sets up access for everyone else. Keep at least two, so losing one account doesn't lock everyone out. |
-| **Developer** | **TODO: decide** | **TODO: decide** | For core developers who aren't admins. |
-| **Preview operator** | `roles/container.clusterViewer` only | `RoleBinding` to the built-in `admin` ClusterRole in `trakrf-preview` only | For partner field staff who provision gateways against preview. Nothing in `trakrf-prod`, `trakrf-system`, `argocd`, `monitoring`, or cluster-scoped resources. |
+| **Admin** | `roles/owner`, per user | cluster-admin (implied by owner) | Sets up access for everyone else. Keep at least two, so losing one account doesn't lock everyone out. |
+| **Infra** (group `gcp-infra@`) | `container.admin`, `compute.viewer`, `compute.networkViewer`, `dns.admin`, `storage.objectViewer`, `logging.viewer`, `monitoring.viewer`, `iam.serviceAccountViewer` | Full, through `container.admin` | Operates the cluster. No IAM-admin role: IAM changes go through a PR. |
+| **Developer** (group `gcp-dev@`) | `container.clusterViewer`, `logging.viewer`, `monitoring.viewer`, `errorreporting.viewer` | Built-in `view` in `trakrf-prod` and `trakrf-preview`, plus `pods/portforward` on the CNPG instance pods only | Read-only. Gets the shared `trakrf-readonly` DB login and the subscribe-only `trakrf-readonly` broker user. `view` excludes Secrets and `exec`. |
+| **Preview operator** | `roles/container.clusterViewer` only, per user | `RoleBinding` to the built-in `admin` ClusterRole in `trakrf-preview` only | For partner field staff who provision gateways against preview. Nothing in `trakrf-prod`, `trakrf-system`, `argocd`, `monitoring`, or cluster-scoped resources. |
+
+**Preview operator vs developer.** Until the preview Secrets that equal
+prod's are split (§5.5), `admin` in `trakrf-preview` can read prod
+credentials, so it counts as prod write access. That is why developers get
+only `view` in preview, and why §3.3 says to split the Secrets first.
 
 Why the preview operator role has no project-level Logging or Monitoring
 role: those show prod logs, which contain customer data.
@@ -48,9 +55,9 @@ the preview CNPG database (superuser via `exec`, as
 
 ### Roster
 
-**TODO:** keep the current list of who holds which role in the Terraform
-grants (§3.2) once they exist. Until then, keep it in the Infrastructure
-vault in 1Password, not in this public repo.
+Group membership (§3.2) is the record for infra and developer access.
+Keep the list of admins and preview operators, whose grants are per user,
+in the Infrastructure vault in 1Password, not in this public repo.
 
 ## 3. Onboarding
 
@@ -84,17 +91,19 @@ Per person:
 
 ### 3.2 GCP grant
 
-**Target:** grants are `google_project_iam_member` resources (or a group
-binding) in `terraform/gcp`, so granting and revoking are both PRs. Today
-`terraform/gcp` binds only service accounts (cert-manager, CNPG backups);
-human grants were made by hand. **TODO:** add the human grants to
-Terraform, starting by importing the current policy:
+**Infra and developers: add the person to a group.** The project roles in
+§2 are bound to the `gcp-infra@` and `gcp-dev@` Workspace groups in
+Terraform (the IAM file in `terraform/gcp`). Granting access is adding the
+person to the right group in the Google Admin console; no IAM change is
+needed. Changing what a group can do is a PR to that file.
 
-```sh
-gcloud projects get-iam-policy trakrf-494211
-```
+Both groups must be members of `gke-security-groups@`, which the cluster
+names as its security group (GKE Google Groups for RBAC). Without that,
+the in-cluster bindings for the group don't apply. The groups themselves
+are created in the Admin console, not in Terraform.
 
-**Interim, by hand,** until the Terraform exists. Record it in the roster.
+**Admins and preview operators: per user, by hand.** Record it in the
+roster.
 
 ```sh
 # Admin
@@ -106,9 +115,20 @@ gcloud projects add-iam-policy-binding trakrf-494211 \
   --member=user:<login> --role=roles/container.clusterViewer
 ```
 
-### 3.3 Kubernetes grant (preview operators only)
+To see every grant, including any made by hand outside Terraform:
 
-Admins need nothing here. Preview operators get `admin` in `trakrf-preview`:
+```sh
+gcloud projects get-iam-policy trakrf-494211
+```
+
+### 3.3 Kubernetes grant
+
+Admins and infra need nothing here. The developer bindings (`view` and the
+CNPG port-forward) are in git, in the `dev-access` template of the
+`helm/trakrf-db` chart, so ArgoCD applies them in each env namespace;
+nobody runs `kubectl` for them.
+
+Preview operators get `admin` in `trakrf-preview`, by hand:
 
 ```sh
 kubectl create rolebinding <name>-preview-admin \
@@ -162,8 +182,11 @@ An admin sees both namespaces reachable; a preview operator sees
 - **`.env.local` in the main infra checkout, on one admin's machine.** It is
   gitignored and is not in a vault. The `*-secrets` recipes and the `tofu`
   recipes read it. Keys (names only): Cloudflare API and bootstrap tokens,
-  account and zone ids, R2 state bucket; per-env CNPG role passwords;
-  `MOSQUITTO_USER` / `MOSQUITTO_PASSWORD` (the shared broker login); the
+  account and zone ids, R2 state bucket; per-env CNPG role passwords,
+  including the read-only login's (`TRAKRF_READONLY_DB_PASSWORD_PREVIEW`,
+  `TRAKRF_READONLY_DB_PASSWORD_PROD`);
+  `MOSQUITTO_USER` / `MOSQUITTO_PASSWORD` (the shared broker login);
+  `MOSQUITTO_READONLY_PASSWORD` (the subscribe-only broker user); the
   Alertmanager webhook URL; `RESEND_API_KEY`; `WIFI_PASS`;
   `NOTIFY_BLE_PASSWORD` and `MOKO_BLE_PASSWORD` (BLE tag passwords); Azure
   OIDC ids; legacy `MQTT_*` and `PG_URL_*`.
@@ -171,6 +194,8 @@ An admin sees both namespaces reachable; a preview operator sees
   sync: `JWT_SECRET` and `RESEND_API_KEY` in the `trakrf-backend` Secret.
 - **1Password, Infrastructure vault:** `trakrf-prod app.obfuscation_key` and
   `trakrf-prod JWT_SECRET` (see [prod-cutover.md](prod-cutover.md)).
+- **Shared with every developer through 1Password:** the two read-only DB
+  passwords and the read-only broker password.
 
 Moving `.env.local` into a vault and syncing Secrets from it is deferred.
 Until then, **a backup of `.env.local` in the Infrastructure vault is the
@@ -179,9 +204,11 @@ copy is there.
 
 ## 5. When someone leaves
 
-Do §5.1 for everyone. Do §5.2 for anyone who had **admin**, or who could
-read the Secret or `.env.local` key in question. A preview operator could
-read everything in `trakrf-preview`, so check the "preview" column.
+Do §5.1 for everyone. Do §5.2 for anyone who had **admin** or **infra**,
+or who could read the Secret or `.env.local` key in question. A preview
+operator could read everything in `trakrf-preview`, so check the "preview"
+column. Every developer holds the read-only DB and broker passwords, so
+rotate those when a developer leaves.
 
 ### 5.1 Per person: revoke the account
 
@@ -190,8 +217,8 @@ Revoking is enough; nothing needs rotating.
 | Tool | Action |
 | --- | --- |
 | Google identity | **Suspend** the Cloud Identity user. This cuts GCP and everything that signs in with Google in one step. |
-| GCP IAM | Remove their bindings (a PR once §3.2 is in Terraform). |
-| Kubernetes | Delete their `RoleBinding` in `trakrf-preview`. |
+| GCP IAM | Infra or developer: remove them from `gcp-infra@` or `gcp-dev@`. Admin or preview operator: remove their per-user binding. |
+| Kubernetes | Preview operator: delete their `RoleBinding` in `trakrf-preview`. Group members need nothing here. |
 | GitHub | Remove from the `trakrf` org. |
 | Linear | Remove from the workspace. |
 | 1Password | Remove the member. Then rotate what they could see (§5.2). |
@@ -208,6 +235,8 @@ Revoking is enough; nothing needs rotating.
 | cert-manager DNS-01 token | No | Minted by `terraform/bootstrap`. **TODO:** document how it reaches the cluster. | Certificate renewals fail until the new token is in place. |
 | CNPG role passwords | Preview's only | New value in `.env.local`, then `just db-secrets`. CNPG reconciles the role; Reloader restarts the backend. | A backend rollout per env. Prod runs one replica, so expect a brief 502 window. |
 | `RESEND_API_KEY` | **Yes, today** (§5.5) | Issue a new key in Resend, set it in the `trakrf-backend` Secret by `kubectl`, revoke the old key. **TODO:** add a recipe. | Backend rollout. Mail fails while the key is wrong; the PreSync email guard catches an empty key. |
+| Read-only DB passwords (`TRAKRF_READONLY_DB_PASSWORD_*`) | Preview's only | New values in `.env.local` and 1Password, then `just db-secrets`. | None on the backend; open read-only sessions must reconnect. |
+| Read-only broker password (`MOSQUITTO_READONLY_PASSWORD`) | Yes | New value in `.env.local` and 1Password, then `just mosquitto-secrets`. Leave `MOSQUITTO_PASSWORD` unchanged, or every device drops off (§5.3). | Reloader restarts the broker and the backend; devices reconnect. |
 | Cloudflare origin certificate | **Yes, today** (§5.5) | Re-mint in `terraform/cloudflare` with `tofu apply -replace=tls_private_key.origin_ca` (from the main checkout), then `just origin-cert-secret`. **TODO:** verify. | None expected; Traefik picks up the new Secret. |
 | Alertmanager webhook | No | New webhook URL in `.env.local`, then `just alertmanager-secrets`. | None; Alertmanager re-reads the file. |
 | `JWT_SECRET` | Preview's only | New random value in the `trakrf-backend` Secret by `kubectl`; update the vault copy. | Every user is signed out. |
