@@ -1,7 +1,9 @@
 # Human access, by Google Workspace group, project-level only. The groups (and
 # gke-security-groups@, which must contain both for GKE Google Groups for RBAC;
-# see gke.tf) are created in the Workspace admin console, not here: they are
-# directory objects, and the provider would need Cloud Identity API scopes.
+# see gke.tf) were created with `gcloud identity groups create` /
+# `memberships add`, not here: they are directory objects, and managing them
+# from Terraform needs extra provider setup. Add or remove people the same way
+# (or in the Workspace admin console).
 #
 # No IAM-admin roles on either group: IAM changes go through a PR to this file.
 # gcp-dev's in-cluster access is Kubernetes RBAC (view + DB port-forward in the
