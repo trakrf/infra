@@ -11,6 +11,8 @@ resource "google_project_service" "required" {
     "dns.googleapis.com",
     "iam.googleapis.com",
     "cloudresourcemanager.googleapis.com",
+    # gcloud identity groups (gcp-infra, gcp-dev, gke-security-groups; iam.tf)
+    "cloudidentity.googleapis.com",
   ])
 
   service = each.key
