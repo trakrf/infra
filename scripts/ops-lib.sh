@@ -77,14 +77,32 @@ require_tf_env() {
 # cnpg.io/cluster=<name>,role=primary pair: instanceRole is maintained by the
 # operator across a failover, so this keeps resolving after the primary moves,
 # and it does not need the cluster name threaded in.
+#
+# A kubectl failure (expired gcloud login, wrong context, unreachable
+# cluster) is reported as such, with kubectl's own stderr, and never as
+# "no CNPG primary". `-o name` exits 0 with empty output when nothing
+# matches, so a non-zero exit always means kubectl itself failed — unlike
+# `.items[0]` jsonpath, which can also fail on an empty list.
 cnpg_primary_pod() {
-    local ns="${1:-}" pod
+    local ns="${1:-}" pod err rc
     if [ -z "$ns" ]; then
         echo "ERROR: cnpg_primary_pod requires a namespace" >&2
         return 1
     fi
+    err=$(mktemp) || return 1
     pod=$(kubectl -n "$ns" get pod -l cnpg.io/instanceRole=primary \
-            -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+            -o name 2>"$err")
+    rc=$?
+    if [ "$rc" -ne 0 ]; then
+        echo "ERROR: kubectl failed looking up the CNPG primary in $ns (exit $rc):" >&2
+        sed 's/^/    /' "$err" >&2
+        echo "  Check cluster access: \`just ops-check\`; if your login expired, run \`just gcp-auth\`." >&2
+        rm -f "$err"
+        return 1
+    fi
+    rm -f "$err"
+    pod=${pod%%$'\n'*}
+    pod=${pod#pod/}
     if [ -z "$pod" ]; then
         echo "ERROR: no CNPG primary found in $ns" >&2
         return 1

@@ -613,9 +613,16 @@ kubectl config current-context
 
 ### `no CNPG primary found in trakrf-<env>`
 
-Either the cluster is mid-failover (no pod currently carries
-`cnpg.io/instanceRole=primary`) or you are in the wrong namespace/context.
-Check with `just db-status <env>` first.
+kubectl reached the cluster, but no pod in the namespace carries
+`cnpg.io/instanceRole=primary`. Either the cluster is mid-failover or you
+are in the wrong context. Check with `just db-status <env>` first.
+
+### `kubectl failed looking up the CNPG primary in trakrf-<env>`
+
+kubectl could not reach the cluster at all, and its own error is printed
+below this line. The usual cause is an expired gcloud login
+(`Reauthentication failed ... Please run: gcloud auth login`): run
+`just gcp-auth`. For anything else, start with `just ops-check`.
 
 ### `ERROR: no ArgoCD Application named '...'`
 
