@@ -98,11 +98,43 @@ spec:
                 GRANT EXECUTE ON FUNCTIONS TO "{{ .Values.roles.app }}";
               -- Read-only login for gcp-dev. SELECT now AND by default
               -- privilege, or a table a migration rebuilds loses the grant.
-              -- No BYPASSRLS, so RLS tables still need app.current_org_id.
+              -- BYPASSRLS (cluster.yaml) gives it every org's rows.
               GRANT CONNECT ON DATABASE {{ .Values.database.name }} TO "{{ .Values.roles.readonly }}";
               GRANT USAGE ON SCHEMA trakrf, public TO "{{ .Values.roles.readonly }}";
               GRANT SELECT ON ALL TABLES IN SCHEMA trakrf, public TO "{{ .Values.roles.readonly }}";
               ALTER DEFAULT PRIVILEGES FOR ROLE "{{ .Values.roles.migrate }}" IN SCHEMA trakrf, public GRANT SELECT ON TABLES TO "{{ .Values.roles.readonly }}";
+              -- Credential columns stay hidden from it (SOC 2 least
+              -- privilege): table-level SELECT is swapped for column-level
+              -- SELECT on every other column. This must run AFTER the
+              -- blanket grant above, which re-grants whole tables each run.
+              -- Columns come from the live table, so a column a migration
+              -- adds stays hidden until this Job runs again (fails closed).
+              -- A missing table is skipped, as on a fresh install.
+              -- shortcut: a migration that DROPs and re-CREATEs one of these
+              -- tables gets whole-table SELECT from the default privileges
+              -- above until this Job re-runs; a new secret column anywhere
+              -- must be added to this list by hand.
+              DO $ro_hidden$
+              DECLARE
+                s record;
+                cols text;
+              BEGIN
+                FOR s IN SELECT * FROM (VALUES
+                    ('users', 'password_hash'),
+                    ('api_keys', 'secret_hash'),
+                    ('refresh_tokens', 'token_hash'),
+                    ('password_reset_tokens', 'token'),
+                    ('org_invitations', 'token')) AS v(tbl, col)
+                LOOP
+                  CONTINUE WHEN to_regclass('trakrf.' || s.tbl) IS NULL;
+                  EXECUTE format('REVOKE SELECT ON trakrf.%I FROM %I', s.tbl, '{{ .Values.roles.readonly }}');
+                  SELECT string_agg(quote_ident(column_name), ', ' ORDER BY ordinal_position) INTO cols
+                    FROM information_schema.columns
+                    WHERE table_schema = 'trakrf' AND table_name = s.tbl AND column_name <> s.col;
+                  EXECUTE format('GRANT SELECT (%s) ON trakrf.%I TO %I', cols, s.tbl, '{{ .Values.roles.readonly }}');
+                END LOOP;
+              END
+              $ro_hidden$;
               -- The migration ledger, explicitly and read-only. The backend
               -- serves as the app role and reads it for the /health
               -- schema-drift check; unreadable, that check reports a healthy

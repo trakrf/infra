@@ -48,7 +48,9 @@ spec:
         superuser: false
         createdb: false
         createrole: false
-        bypassrls: false
+        # gcp-dev reads across orgs; credential columns are hidden by the
+        # init-grants Job instead.
+        bypassrls: true
         passwordSecret:
           name: {{ .Values.secrets.readonly | quote }}
 

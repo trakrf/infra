@@ -173,6 +173,27 @@ for cluster in eks aks gke; do
   has "readonly session defaults: read-only" "SET default_transaction_read_only = on"
   has "readonly session defaults: statement_timeout" "SET statement_timeout = '30s'"
   has "readonly session defaults: search_path" "SET search_path = public, trakrf"
+  # Cross-org reads: the role bypasses the per-org RLS policies.
+  ro_role=$(grep -A10 'name: "trakrf-readonly"' <<<"$sql")
+  if grep -q 'bypassrls: true' <<<"$ro_role"; then
+    ok "readonly bypasses RLS (cross-org reads)"
+  else
+    bad "readonly bypasses RLS (cross-org reads)"
+  fi
+  # Secret columns (SOC 2): the blanket ON ALL TABLES grant re-grants every
+  # table on each run, so the narrowing must come AFTER it, in the same Job,
+  # or a re-run silently hands the secrets back.
+  for col in users.password_hash api_keys.secret_hash refresh_tokens.token_hash \
+             password_reset_tokens.token org_invitations.token; do
+    has "readonly secret column listed: $col" "\('${col%%.*}', *'${col#*.}'\)"
+  done
+  blanket=$(printf '%s\n' "$sql" | grep -n 'GRANT SELECT ON ALL TABLES IN SCHEMA trakrf, public TO "trakrf-readonly"' | head -1 | cut -d: -f1)
+  narrow=$(printf '%s\n' "$sql" | grep -n 'DO \$ro_hidden\$' | head -1 | cut -d: -f1)
+  if [ -n "$blanket" ] && [ -n "$narrow" ] && [ "$narrow" -gt "$blanket" ]; then
+    ok "secret columns are narrowed after the blanket grant"
+  else
+    bad "secret columns are narrowed after the blanket grant (blanket=$blanket narrow=$narrow)"
+  fi
   if grep -Eq 'trakrf-readonly.*(INSERT|UPDATE|DELETE)|(INSERT|UPDATE|DELETE).*trakrf-readonly' <<<"$sql"; then
     bad "never grants readonly a write privilege"
   else

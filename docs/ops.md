@@ -281,11 +281,18 @@ needs no `exec`: it port-forwards to the CNPG primary on a free local port,
 connects with your local `psql`, and closes the forward on exit. The role
 can only `SELECT`, and its sessions default to read-only, so writes fail.
 
-Tables with row-level security (assets, locations, tags, scans and other
-per-org tables) return no rows until you pick an org:
+The role bypasses row-level security, so per-org tables (assets,
+locations, tags, scans and the rest) show every org's rows. Filter on
+`org_id` yourself when you want one org.
+
+Credential columns are hidden: `users.password_hash`,
+`api_keys.secret_hash`, `refresh_tokens.token_hash`,
+`password_reset_tokens.token` and `org_invitations.token`. On those five
+tables, `SELECT *` fails with `permission denied`. Name the columns you
+want instead:
 
 ```sql
-SET app.current_org_id = '<org id>';
+SELECT id, email, last_login_at FROM trakrf.users;
 ```
 
 ### Cluster health
