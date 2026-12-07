@@ -210,7 +210,9 @@ done
 # gcp-dev namespace access (GKE Google Groups for RBAC). Only the gke overlay
 # names a group; the others must render no RBAC at all.
 echo "dev access RBAC (gke):"
-sql=$(render gke --set cluster.instances=2 2>&1)
+# Only the RBAC template: grepping the whole chart for `secrets` would trip
+# on any SQL comment that mentions the word.
+sql=$(render gke --set cluster.instances=2 --show-only templates/dev-access.yaml 2>&1)
 has "binds gcp-dev to the built-in view ClusterRole" \
     '^  name: view$'
 has "binds the gcp-dev Google Group" 'name: gcp-dev@devopstoai.com'
