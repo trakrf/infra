@@ -98,11 +98,47 @@ spec:
                 GRANT EXECUTE ON FUNCTIONS TO "{{ .Values.roles.app }}";
               -- Read-only login for gcp-dev. SELECT now AND by default
               -- privilege, or a table a migration rebuilds loses the grant.
-              -- No BYPASSRLS, so RLS tables still need app.current_org_id.
+              -- BYPASSRLS (cluster.yaml) gives it every org's rows.
               GRANT CONNECT ON DATABASE {{ .Values.database.name }} TO "{{ .Values.roles.readonly }}";
               GRANT USAGE ON SCHEMA trakrf, public TO "{{ .Values.roles.readonly }}";
               GRANT SELECT ON ALL TABLES IN SCHEMA trakrf, public TO "{{ .Values.roles.readonly }}";
               ALTER DEFAULT PRIVILEGES FOR ROLE "{{ .Values.roles.migrate }}" IN SCHEMA trakrf, public GRANT SELECT ON TABLES TO "{{ .Values.roles.readonly }}";
+              -- Credential columns stay hidden from it (SOC 2 least
+              -- privilege): any column whose NAME matches the pattern below
+              -- (users.password_hash, api_keys.secret_hash, webhooks.secret,
+              -- the reset/invite/refresh tokens...). On those tables,
+              -- table-level SELECT is swapped for column-level SELECT on every
+              -- other column. Matching by name means a secret column a future
+              -- migration adds is hidden with no edit here, at the cost of a
+              -- few harmless ones (token_type, must_change_password).
+              -- This must run AFTER the blanket grant above, which re-grants
+              -- whole tables each run. A column a migration adds to one of
+              -- these tables stays hidden until this Job runs again (fails
+              -- closed).
+              -- shortcut: a secret column named outside the pattern, or a
+              -- table a migration adds before this Job re-runs, is readable
+              -- until then; widen the pattern if a new name slips through.
+              DO $ro_hidden$
+              DECLARE
+                t record;
+                cols text;
+              BEGIN
+                FOR t IN SELECT DISTINCT table_schema, table_name
+                    FROM information_schema.columns
+                    WHERE table_schema IN ('trakrf', 'public')
+                      AND column_name ~* '(password|secret|token|hash)'
+                LOOP
+                  EXECUTE format('REVOKE SELECT ON %I.%I FROM %I', t.table_schema, t.table_name, '{{ .Values.roles.readonly }}');
+                  SELECT string_agg(quote_ident(column_name), ', ' ORDER BY ordinal_position) INTO cols
+                    FROM information_schema.columns
+                    WHERE table_schema = t.table_schema AND table_name = t.table_name
+                      AND column_name !~* '(password|secret|token|hash)';
+                  -- A table where every column matches stays fully hidden.
+                  CONTINUE WHEN cols IS NULL;
+                  EXECUTE format('GRANT SELECT (%s) ON %I.%I TO %I', cols, t.table_schema, t.table_name, '{{ .Values.roles.readonly }}');
+                END LOOP;
+              END
+              $ro_hidden$;
               -- The migration ledger, explicitly and read-only. The backend
               -- serves as the app role and reads it for the /health
               -- schema-drift check; unreadable, that check reports a healthy

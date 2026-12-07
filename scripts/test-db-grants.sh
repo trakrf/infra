@@ -21,8 +21,10 @@ ok()  { echo "  ✅ $1"; pass=$((pass+1)); }
 bad() { echo "  ❌ $1"; fail=$((fail+1)); }
 
 # has "<name>" "<extended regex>" — asserts $sql matches.
+# Here-strings, never `printf | grep -q`: grep -q exits on the first match,
+# printf takes SIGPIPE, and under pipefail the check flakily reads as failed.
 has() {
-  if printf '%s' "$sql" | grep -Eq "$2"; then ok "$1"; else bad "$1"; fi
+  if grep -Eq "$2" <<<"$sql"; then ok "$1"; else bad "$1"; fi
 }
 
 if ! command -v helm >/dev/null 2>&1; then
@@ -171,7 +173,30 @@ for cluster in eks aks gke; do
   has "readonly session defaults: read-only" "SET default_transaction_read_only = on"
   has "readonly session defaults: statement_timeout" "SET statement_timeout = '30s'"
   has "readonly session defaults: search_path" "SET search_path = public, trakrf"
-  if printf '%s' "$sql" | grep -Eq 'trakrf-readonly.*(INSERT|UPDATE|DELETE)|(INSERT|UPDATE|DELETE).*trakrf-readonly'; then
+  # Cross-org reads: the role bypasses the per-org RLS policies.
+  ro_role=$(grep -A10 'name: "trakrf-readonly"' <<<"$sql")
+  if grep -q 'bypassrls: true' <<<"$ro_role"; then
+    ok "readonly bypasses RLS (cross-org reads)"
+  else
+    bad "readonly bypasses RLS (cross-org reads)"
+  fi
+  # Secret columns (SOC 2): the blanket ON ALL TABLES grant re-grants every
+  # table on each run, so the narrowing must come AFTER it, in the same Job,
+  # or a re-run silently hands the secrets back.
+  # Hidden by name pattern, not a hand list, so a new secret column is caught
+  # without an edit. The pattern appears twice: select the tables, then
+  # exclude the columns. Behaviour is proven against a real Postgres, not here.
+  pattern="'\(password\|secret\|token\|hash\)'"
+  has "readonly hides columns matching the secret-name pattern" "column_name ~\* $pattern"
+  has "readonly grants only columns NOT matching it" "column_name !~\* $pattern"
+  blanket=$(printf '%s\n' "$sql" | grep -n 'GRANT SELECT ON ALL TABLES IN SCHEMA trakrf, public TO "trakrf-readonly"' | head -1 | cut -d: -f1)
+  narrow=$(printf '%s\n' "$sql" | grep -n 'DO \$ro_hidden\$' | head -1 | cut -d: -f1)
+  if [ -n "$blanket" ] && [ -n "$narrow" ] && [ "$narrow" -gt "$blanket" ]; then
+    ok "secret columns are narrowed after the blanket grant"
+  else
+    bad "secret columns are narrowed after the blanket grant (blanket=$blanket narrow=$narrow)"
+  fi
+  if grep -Eq 'trakrf-readonly.*(INSERT|UPDATE|DELETE)|(INSERT|UPDATE|DELETE).*trakrf-readonly' <<<"$sql"; then
     bad "never grants readonly a write privilege"
   else
     ok "never grants readonly a write privilege"
@@ -187,14 +212,16 @@ done
 # gcp-dev namespace access (GKE Google Groups for RBAC). Only the gke overlay
 # names a group; the others must render no RBAC at all.
 echo "dev access RBAC (gke):"
-sql=$(render gke --set cluster.instances=2 2>&1)
+# Only the RBAC template: grepping the whole chart for `secrets` would trip
+# on any SQL comment that mentions the word.
+sql=$(render gke --set cluster.instances=2 --show-only templates/dev-access.yaml 2>&1)
 has "binds gcp-dev to the built-in view ClusterRole" \
     '^  name: view$'
 has "binds the gcp-dev Google Group" 'name: gcp-dev@devopstoai.com'
 has "port-forward is limited to the instance pods" \
     'resourceNames: \["trakrf-db-1","trakrf-db-2"\]'
 has "port-forward is the only extra verb" 'resources: \["pods/portforward"\]'
-if printf '%s' "$sql" | grep -q 'secrets\|pods/exec'; then
+if grep -q 'secrets\|pods/exec' <<<"$sql"; then
   bad "grants nothing on secrets or exec"
 else
   ok "grants nothing on secrets or exec"
