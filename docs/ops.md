@@ -285,11 +285,12 @@ The role bypasses row-level security, so per-org tables (assets,
 locations, tags, scans and the rest) show every org's rows. Filter on
 `org_id` yourself when you want one org.
 
-Credential columns are hidden: `users.password_hash`,
-`api_keys.secret_hash`, `refresh_tokens.token_hash`,
-`password_reset_tokens.token` and `org_invitations.token`. On those five
-tables, `SELECT *` fails with `permission denied`. Name the columns you
-want instead:
+Credential columns are hidden by name: any column containing `password`,
+`secret`, `token` or `hash` (today that's `users.password_hash`,
+`api_keys.secret_hash`, `webhooks.secret` and the reset, invite and
+refresh tokens, plus the harmless `token_type` and
+`must_change_password`). On a table with such a column, `SELECT *` fails
+with `permission denied`. Name the columns you want instead:
 
 ```sql
 SELECT id, email, last_login_at FROM trakrf.users;

@@ -183,10 +183,12 @@ for cluster in eks aks gke; do
   # Secret columns (SOC 2): the blanket ON ALL TABLES grant re-grants every
   # table on each run, so the narrowing must come AFTER it, in the same Job,
   # or a re-run silently hands the secrets back.
-  for col in users.password_hash api_keys.secret_hash refresh_tokens.token_hash \
-             password_reset_tokens.token org_invitations.token; do
-    has "readonly secret column listed: $col" "\('${col%%.*}', *'${col#*.}'\)"
-  done
+  # Hidden by name pattern, not a hand list, so a new secret column is caught
+  # without an edit. The pattern appears twice: select the tables, then
+  # exclude the columns. Behaviour is proven against a real Postgres, not here.
+  pattern="'\(password\|secret\|token\|hash\)'"
+  has "readonly hides columns matching the secret-name pattern" "column_name ~\* $pattern"
+  has "readonly grants only columns NOT matching it" "column_name !~\* $pattern"
   blanket=$(printf '%s\n' "$sql" | grep -n 'GRANT SELECT ON ALL TABLES IN SCHEMA trakrf, public TO "trakrf-readonly"' | head -1 | cut -d: -f1)
   narrow=$(printf '%s\n' "$sql" | grep -n 'DO \$ro_hidden\$' | head -1 | cut -d: -f1)
   if [ -n "$blanket" ] && [ -n "$narrow" ] && [ "$narrow" -gt "$blanket" ]; then
