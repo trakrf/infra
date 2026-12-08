@@ -158,6 +158,12 @@ another intermediate. Re-cert it once to move it onto the root.
   or it did not join. Check the SSID and password, then run pass 1 again. A
   freshly power-cycled unit can also need a few seconds to rejoin Wi-Fi before
   it can fetch.
+- **"Execution failed" on a cert update, or the unit loses the new cert after
+  a reboot:** reflash the firmware first. One unit showed "execution failed" in
+  the GL.iNet app on every cert update, yet still fetched all three files and
+  connected, until a power cycle put it back on its old CA (`tlsv1 alert
+  unknown ca` in the broker log). A factory reset did not help. An OTA reflash
+  of the same firmware (3.0.3), then Wi-Fi, broker and cert again, did.
 - **Fetched, but no broker connect:** check the chain (`gls10 ca`) and
   the broker logs:
   `kubectl -n trakrf-preview logs deploy/trakrf-mosquitto -c mosquitto | grep <client id>`.

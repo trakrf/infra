@@ -184,3 +184,24 @@ def test_cert_url_status_01_with_no_downloads_ends_in_fail_path():
     unit = FakeUnit(refuse={p.CERT_URL})
     _, lines = run(unit, plan.recert(URL), {}, FakeServer(fetched=False))
     assert any("not yet fetched" in ln for ln in lines)
+
+
+def test_recert_watches_the_reads_topic_the_unit_reports():
+    # A unit publishing under its org's base must not be watched on a topic
+    # rebuilt from a defaulted --topic-base, or a working unit ends in FAIL.
+    unit = FakeUnit()
+    unit.cfg[p.GET_TOPICS] = p.topics("organized-chaos", CID)
+    watched = []
+    asyncio.run(cli.configure(unit, plan.recert(URL), {}, FakeServer(), 0,
+                              lambda _s: None, watched.append))
+    assert watched == [f"organized-chaos/{CID}/reads"]
+
+
+def test_recert_keeps_the_fallback_topic_when_the_unit_reports_none():
+    unit = FakeUnit()
+    unit.cfg[p.GET_TOPICS] = []
+    watched, lines = [], []
+    asyncio.run(cli.configure(unit, plan.recert(URL), {}, FakeServer(), 0,
+                              lines.append, watched.append))
+    assert watched == []
+    assert any("--topic-base" in line for line in lines)

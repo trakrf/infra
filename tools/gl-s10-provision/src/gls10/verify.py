@@ -2,7 +2,9 @@
 
   1. the broker logging `New client connected ... as <client id>` after the
      reboot was sent (the unit's TLS + auth worked), and
-  2. at least one message on `<topic base>/<client id>/reads` (it is publishing).
+  2. at least one message on the unit's reads topic (it is publishing). For a
+     recert that is the topic the unit itself reports, not one rebuilt from
+     --topic-base, so a wrong --topic-base cannot turn a working unit into FAIL.
 
 A message alone is not enough: the shared user's ACL lets anyone publish there.
 
@@ -65,6 +67,7 @@ class ReadsWatcher:
     """Subscribe to the unit's reads topic over TLS 1.2 as a distinct client id."""
 
     def __init__(self, creds: BrokerCreds, topic: str):
+        self.topic = topic
         import paho.mqtt.client as mqtt
 
         self.arrivals: list[float] = []  # epoch seconds
@@ -79,7 +82,7 @@ class ReadsWatcher:
             if rc.is_failure:
                 self.error = f"verifier could not connect: {rc}"
             else:
-                client.subscribe(topic, qos=0)
+                client.subscribe(self.topic, qos=0)
 
         def on_message(_client, _ud, _msg):
             with self._lock:
@@ -88,6 +91,16 @@ class ReadsWatcher:
         self._c.on_connect = on_connect
         self._c.on_message = on_message
         self._host = creds.host
+
+    def watch(self, topic: str) -> None:
+        """Switch to `topic`. Called before the reboot, so no reads are missed."""
+        if topic == self.topic:
+            return
+        old, self.topic = self.topic, topic
+        if self._c.is_connected():
+            self._c.unsubscribe(old)
+            self._c.subscribe(topic, qos=0)
+        # Not connected yet: on_connect subscribes to self.topic.
 
     def reads_since(self, t: float) -> int:
         with self._lock:

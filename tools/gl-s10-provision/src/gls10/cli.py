@@ -68,14 +68,25 @@ async def write_steps(sess, steps: list[plan.Step], say: Callable[[str], None]) 
 
 
 async def configure(sess, steps: list[plan.Step], expected: dict[int, list[str]],
-                    server, fetch_timeout: float, say: Callable[[str], None]) -> float:
+                    server, fetch_timeout: float, say: Callable[[str], None],
+                    watch: Callable[[str], None] | None = None) -> float:
     """Write `steps`, check read-back, wait for the cert fetch, reboot.
+
+    With `watch`, it is called with the reads topic the unit reports before any
+    write, so verification listens where the unit actually publishes.
 
     Returns the epoch time the reboot was sent. Raises Fail before the reboot on
     any refused write or read-back mismatch, leaving the unit in config mode.
     """
     say("== before ==")
-    await read_config(sess, say)
+    before = await read_config(sess, say)
+    if watch is not None:
+        unit_topics = before.get(p.GET_TOPICS, [])
+        if len(unit_topics) >= 2 and unit_topics[1]:
+            watch(unit_topics[1])
+            say(f"  verify will watch the unit's own reads topic: {unit_topics[1]}")
+        else:
+            say("  the unit reported no reads topic; verify watches the one from --topic-base")
     say("== write ==")
     await write_steps(sess, steps, say)
     if expected:
@@ -192,13 +203,15 @@ def _write(args, proxy: str, mask: creds.Masker, say) -> int:
             reads_topic = p.topics(args.topic_base, cid)[1]
         else:
             steps, expected = plan.recert(server.base_url), {}
+            # Only a fallback: configure() switches to the topic the unit reports.
             reads_topic = p.topics(args.topic_base, cid)[1]
 
         try:
             with verify.ReadsWatcher(bc, reads_topic) as watcher:
                 with radio_lock(f"gls10-{args.action}"):
+                    watch = watcher.watch if args.action == "recert" else None
                     t0 = asyncio.run(_ble(Session(proxy, args.mac, args.scan_seconds), steps,
-                                          expected, server, args.fetch_timeout, say))
+                                          expected, server, args.fetch_timeout, say, watch))
                 say(f"== verify on {bc.host} (up to {args.verify_timeout:.0f}s) ==")
                 result = verify.wait_for_unit(args.env, cid, int(t0), watcher,
                                               args.verify_timeout, say,
@@ -240,10 +253,10 @@ def _wifi_pass1(args, proxy: str, bc: creds.BrokerCreds, cid: str,
     return EXIT_NEXT_PASS
 
 
-async def _ble(sess, steps, expected, server, fetch_timeout, say) -> float:
+async def _ble(sess, steps, expected, server, fetch_timeout, say, watch=None) -> float:
     async with sess:
         say(f"found {sess.mac} rssi={sess.rssi}")
-        return await configure(sess, steps, expected, server, fetch_timeout, say)
+        return await configure(sess, steps, expected, server, fetch_timeout, say, watch)
 
 
 if __name__ == "__main__":
