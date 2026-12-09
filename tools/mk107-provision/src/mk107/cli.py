@@ -41,7 +41,7 @@ def _parser() -> argparse.ArgumentParser:
     pv.add_argument("--mac", required=True)
     pv.add_argument("--env", choices=ENVS, required=True)
     pv.add_argument("--ssid", required=True, help="2.4 GHz network (the ESP32 has no 5 GHz)")
-    pv.add_argument("--topic-base", required=True, help="the org slug, e.g. organized-chaos")
+    pv.add_argument("--topic-base", required=True, help="the org slug, e.g. example-org")
     pv.add_argument("--dry-run", action="store_true")
     return ap
 

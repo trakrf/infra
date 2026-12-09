@@ -68,7 +68,7 @@ Then provision it. How depends on whether the unit already has a network.
 ### Ethernet: one pass
 
 ```sh
-uv run gls10 provision --mac C4:DE:E2:29:A1:76 --env preview --topic-base organized-chaos
+uv run gls10 provision --mac C4:DE:E2:29:A1:76 --env preview --topic-base example-org
 ```
 
 The run does the following, in order, and stops before the reboot if any write
@@ -99,7 +99,7 @@ download its certs. An out-of-box Wi-Fi unit therefore needs two passes.
 is read from `WIFI_PASS`, never from the command line:
 
 ```sh
-WIFI_PASS='...' uv run gls10 provision --mac 0C:B8:15:8F:35:92 --env preview --topic-base organized-chaos --ssid myssid
+WIFI_PASS='...' uv run gls10 provision --mac 0C:B8:15:8F:35:92 --env preview --topic-base example-org --ssid myssid
 ```
 
 This writes broker, client id, topics and Wi-Fi (`0x01`), reads them back and
@@ -110,7 +110,7 @@ verify on the broker yet, because the unit has no certs.
 pairing mode. Then run the cert step:
 
 ```sh
-uv run gls10 recert --mac 0C:B8:15:8F:35:92 --env preview --topic-base organized-chaos
+uv run gls10 recert --mac 0C:B8:15:8F:35:92 --env preview --topic-base example-org
 ```
 
 This is the same as `recert` below: cert URL, downloads, reboot and broker
@@ -132,7 +132,7 @@ Compare its subject and SHA-256 with the previous run's (today: `CN=YE2`,
 `97:65:8D:E8:...:BA:B4`). If they differ, re-cert each unit:
 
 ```sh
-uv run gls10 recert --mac C4:DE:E2:29:A1:76 --env preview --topic-base organized-chaos
+uv run gls10 recert --mac C4:DE:E2:29:A1:76 --env preview --topic-base example-org
 ```
 
 `recert` writes only the cert URL, then reboots and verifies, exactly as above.

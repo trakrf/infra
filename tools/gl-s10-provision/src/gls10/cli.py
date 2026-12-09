@@ -125,7 +125,7 @@ def _parser() -> argparse.ArgumentParser:
         sp.add_argument("--fetch-timeout", type=float, default=60)
         sp.add_argument("--verify-timeout", type=float, default=180)
         sp.add_argument("--topic-base", required=True, type=_topic_base,
-                        help="the org slug, e.g. organized-chaos")
+                        help="the org slug, e.g. example-org")
         if name == "provision":
             sp.add_argument("--ssid", help="also join this Wi-Fi; password from env WIFI_PASS")
     return ap

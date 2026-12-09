@@ -61,13 +61,13 @@ def test_norm_mac_rejects_garbage():
 
 def test_plan_order_topics_and_ends_with_connect_mode():
     steps = p.plan(mac="40:91:51:A6:5C:96", ssid="net", wifi_password="wp", host="mqtt.x",
-                   port=8883, username="u", password="pw", topic_base="organized-chaos")
+                   port=8883, username="u", password="pw", topic_base="example-org")
     keys = [s.frames[0][2] for s in steps]
     assert keys == [0x02, 0x03, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x01, 0x02, 0x04]
     assert [s.frames[0][0] for s in steps].count(0xEE) == 2
     frames = b"".join(f for s in steps for f in s.frames)
-    assert b"organized-chaos/409151A65C96/reads" in frames
-    assert b"organized-chaos/409151A65C96/cmd" in frames
+    assert b"example-org/409151A65C96/reads" in frames
+    assert b"example-org/409151A65C96/cmd" in frames
     assert b"mk107-409151A65C96" in frames
     assert steps[-1].frames[0] == bytes.fromhex("ed01040101")
 

@@ -104,14 +104,14 @@ profile's `name`.
 A CSV of `mac[, name]`; `#` lines are comments:
 
 ```
-# Organized Chaos, preview
+# Example Org, preview
 CFFBF5816BC9, Alice
 F5DD8790E84F, Bob
 ```
 
 ```sh
-direnv exec ../.. uv run moko-beacon batch --file oc-tags.csv --dry-run
-direnv exec ../.. uv run moko-beacon batch --file oc-tags.csv --verify-env preview
+direnv exec ../.. uv run moko-beacon batch --file example-tags.csv --dry-run
+direnv exec ../.. uv run moko-beacon batch --file example-tags.csv --verify-env preview
 ```
 
 The file is rejected before any radio traffic if a MAC repeats. One

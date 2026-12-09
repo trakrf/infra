@@ -118,7 +118,7 @@ def test_no_battery_at_all():
 
 def test_the_watcher_listens_to_every_org_unless_narrowed():
     assert onair.reads_filter(None) == "+/+/reads"
-    assert onair.reads_filter("organized-chaos") == "organized-chaos/+/reads"
+    assert onair.reads_filter("example-org") == "example-org/+/reads"
 
 
 def test_messages_that_are_not_gl_s10_reads_are_skipped_not_raised():
