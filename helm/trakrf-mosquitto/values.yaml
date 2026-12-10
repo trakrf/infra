@@ -26,6 +26,7 @@ imagePullSecrets: []
 #   passwd    — mosquitto password_file (single username:hash line)
 #   username  — literal MQTT username (consumed by the exporter env)
 #   password  — literal MQTT password (same)
+#   exporter_password — the exporter's own login (exporter.ownLogin)
 authSecret: trakrf-mosquitto-auth
 
 # cert-manager-issued TLS cert Secret for the :8883 listener; created by the
@@ -67,11 +68,26 @@ exporter:
   image:
     # jryberg/mosquitto-exporter is a multi-arch fork of sapcc/mosquitto-exporter
     # (sapcc upstream is amd64-only → "exec format error" on GKE T2A ARM nodes).
-    # Same env contract: BROKER_ENDPOINT, MQTT_USER, MQTT_PASS, BIND_ADDRESS.
+    # Same env contract: BROKER_ENDPOINT, MQTT_USER, MQTT_PASS, BIND_ADDRESS,
+    # MQTT_CLIENT_ID.
     repository: jryberg/mosquitto-exporter
     tag: "v0.7.7"
     pullPolicy: IfNotPresent
   port: 9234
+  # The exporter's own broker login, instead of the shared write login
+  # (username/password above). It reads $SYS on the loopback listener only.
+  #
+  # Turn this on only after `just mosquitto-secrets` has written
+  # exporter_password into the Secret. The exporter serves /metrics only once
+  # it has logged in, so with a missing or wrong password its readiness probe
+  # never passes. The Deployment is Recreate, so the broker pod would then never
+  # become ready, and every device on this broker would be cut off.
+  ownLogin:
+    enabled: false
+    username: trakrf-exporter
+    # A fixed id instead of the broker's auto-<uuid>, so the exporter is
+    # recognisable in the broker log.
+    clientId: mosquitto-exporter
   resources:
     requests:
       cpu: 10m
