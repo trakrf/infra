@@ -46,6 +46,21 @@ grafana:
     server:
       domain: grafana.trakrf.id
       root_url: https://grafana.trakrf.id
+  # Google Cloud Logging data source, authenticated through Workload Identity
+  # (GSA in terraform/gcp/grafana.tf). Lets Grafana search pod logs, e.g. the
+  # MQTT broker's "New client connected" lines.
+  serviceAccount:
+    annotations:
+      iam.gke.io/gcp-service-account: grafana-demo@trakrf-494211.iam.gserviceaccount.com
+  plugins:
+    - googlecloud-logging-datasource
+  additionalDataSources:
+    - name: Google Cloud Logging
+      type: googlecloud-logging-datasource
+      access: proxy
+      jsonData:
+        authenticationType: gce
+        defaultProject: trakrf-494211
   tolerations:
     - key: kubernetes.io/arch
       operator: Equal
