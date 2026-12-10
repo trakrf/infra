@@ -114,20 +114,24 @@ uv run gls10 recert --mac 0C:B8:15:8F:35:92 --env preview
 This is the same as `recert` below: cert URL, downloads, reboot and broker
 verify. It ends in `PASS`.
 
-## Re-cert after the broker's intermediate changes
+## Re-cert after a root change
 
-The unit pins the **intermediate CA that signs the broker's leaf**, not a root.
-Let's Encrypt can renew onto a different intermediate, and when it does, every
-unit fails TLS until it is re-certed.
+The unit pins **Let's Encrypt's Root YE**, not the intermediate that signs the
+broker's leaf. Every current ECDSA intermediate (YE1, YE2, YE3) chains to Root
+YE, which is valid to 2045, so a routine renewal onto a different intermediate
+needs nothing.
 
-Check which intermediate the broker serves now:
+A re-cert is needed only if the broker's chain stops leading to Root YE: a
+switch to an RSA key (which chains to Root YR), or Let's Encrypt retiring the
+root. Check after a renewal, or whenever units drop off together:
 
 ```sh
 uv run gls10 ca --env preview
 ```
 
-Compare its subject and SHA-256 with the previous run's (today: `CN=YE2`,
-`97:65:8D:E8:...:BA:B4`). If they differ, re-cert each unit:
+It names the broker's intermediate and confirms it chains to the pinned root,
+or fails with `units pinned to it will not connect`. In that case the root
+pinned in `certs.py` must change first, and then each unit is re-certed:
 
 ```sh
 uv run gls10 recert --mac C4:DE:E2:29:A1:76 --env preview
@@ -136,8 +140,9 @@ uv run gls10 recert --mac C4:DE:E2:29:A1:76 --env preview
 `recert` writes only the cert URL, then reboots and verifies, exactly as above.
 The unit must be in pairing mode for it, the same as for provisioning.
 
-Renewals run roughly every 60 days. Check `gls10 ca` after each one; most keep
-the same intermediate, and then nothing needs to happen.
+A unit provisioned before the tool pinned the root still holds the
+intermediate it was given (today `CN=YE2`). It works until a renewal moves to
+another intermediate. Re-cert it once to move it onto the root.
 
 ## Troubleshooting
 
@@ -153,7 +158,13 @@ the same intermediate, and then nothing needs to happen.
   or it did not join. Check the SSID and password, then run pass 1 again. A
   freshly power-cycled unit can also need a few seconds to rejoin Wi-Fi before
   it can fetch.
-- **Fetched, but no broker connect:** check the intermediate (`gls10 ca`) and
+- **"Execution failed" on a cert update, or the unit loses the new cert after
+  a reboot:** reflash the firmware first. One unit showed "execution failed" in
+  the GL.iNet app on every cert update, yet still fetched all three files and
+  connected, until a power cycle put it back on its old CA (`tlsv1 alert
+  unknown ca` in the broker log). A factory reset did not help. An OTA reflash
+  of the same firmware (3.0.3), then Wi-Fi, broker and cert again, did.
+- **Fetched, but no broker connect:** check the chain (`gls10 ca`) and
   the broker logs:
   `kubectl -n trakrf-preview logs deploy/trakrf-mosquitto -c mosquitto | grep <client id>`.
 - **Connected, no reads:** the unit publishes only when it hears BLE

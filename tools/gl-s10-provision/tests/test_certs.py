@@ -97,3 +97,37 @@ def test_server_404s_anything_outside_its_token_path():
 
 def test_lan_ip_for_is_the_local_address_routing_to_the_peer():
     assert certserver.lan_ip_for("127.0.0.1") == "127.0.0.1"
+
+
+def test_chains_to_returns_the_intermediate_its_root_signed(chain):
+    leaf, inter, root = chain
+    assert certs.chains_to([leaf, inter], root) == inter
+
+
+def test_chains_to_refuses_an_intermediate_from_another_root(chain):
+    # The renewal that would strand a pinned unit: a leaf whose intermediate
+    # was signed by some other root, even one with the same name.
+    leaf, inter, _ = chain
+    k = ec.generate_private_key(ec.SECP256R1())
+    other_root = _cert("Root YE", "Root YE", k, k, True)
+    with pytest.raises(certs.CertError, match="will not connect"):
+        certs.chains_to([leaf, inter], other_root)
+
+
+def test_pinned_root_is_root_ye():
+    root = certs.ROOT_YE
+    assert root.fingerprint(hashes.SHA256()).hex(":").upper() == certs.ROOT_YE_SHA256
+    assert root.subject == root.issuer
+    assert "CN=Root YE" in root.subject.rfc4514_string()
+    assert root.not_valid_after_utc.year == 2045
+
+
+def test_bundle_serves_the_root_not_the_intermediate(chain, monkeypatch):
+    leaf, inter, root = chain
+    monkeypatch.setattr(certs, "fetch_chain", lambda host, port=8883: [leaf, inter])
+    monkeypatch.setattr(certs, "ROOT_YE", root)
+    files, got = certs.bundle_for("broker.example")
+    assert got == inter
+    assert files["ca.crt"] == certs.pem(root)
+    assert files["ca.crt"].count(b"BEGIN CERTIFICATE") == 1
+    assert set(files) == {"ca.crt", "client.crt", "client.key"}

@@ -59,7 +59,7 @@ Read commands the app also sends: `0x0f` timezone (`UTC-8`), `0x13`
 |-----------------|---------------------------------------------------------------------|
 | `protocol.py`   | Framing, crypto, reassembly, payload builders. Pure.                |
 | `plan.py`       | The ordered writes for `provision` and `recert`. Pure.              |
-| `certs.py`      | Fetches the broker's chain and picks the intermediate that signed the leaf; generates the dummy client pair. |
+| `certs.py`      | Holds the pinned root (Let's Encrypt Root YE), checks the broker's live chain leads to it, and generates the dummy client pair. |
 | `certserver.py` | In-memory plain-HTTP server under a random path token; records the three GETs. |
 | `creds.py`      | Broker credentials from `trakrf-mosquitto-auth`; masks every secret in output. |
 | `lock.py`       | `flock` on `/tmp/ble-mcp-test.radio.lock`, the shared radio's lock. |
@@ -74,9 +74,14 @@ capture.
 
 ## Why the cert step looks like this
 
-- **Only the intermediate goes in `ca.crt`.** The unit pins that one cert, and
-  a bundle or the root does not work. So the file is cut from the broker's live
-  chain at run time, rather than copied from a file that goes stale.
+- **`ca.crt` is Let's Encrypt's Root YE, one cert.** The unit verifies the
+  broker against whatever single cert it is given, root or intermediate, but
+  rejects a bundle. Root YE signs every current ECDSA intermediate (YE1, YE2,
+  YE3) and is valid to 2045, so a renewal onto another intermediate needs no
+  re-cert. Pinning an intermediate did: the unit dropped off whenever Let's
+  Encrypt switched. Before serving the root, the tool checks the broker's live
+  intermediate is signed by it and refuses if not, since a unit pinned to the
+  wrong root accepts the file and then never connects.
 - **The client pair is a throwaway.** The broker does not ask for client certs,
   but the unit refuses a cert update without all three files.
 - **Plain HTTP from this machine.** The unit fetches only plain HTTP and does

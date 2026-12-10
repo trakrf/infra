@@ -69,3 +69,42 @@ def test_without_the_log_reads_before_the_reboot_do_not_count(monkeypatch):
     r = verify.wait_for_unit("preview", "0CB8151E683A", 1795014475, FakeWatcher([1795014470.0]),
                              timeout=0, say=lambda s: None, poll=0, log_check=False)
     assert not r.passed
+
+
+class _FakeMqtt:
+    def __init__(self, connected):
+        self.connected, self.calls = connected, []
+
+    def is_connected(self):
+        return self.connected
+
+    def subscribe(self, topic, qos=0):
+        self.calls.append(("sub", topic))
+
+    def unsubscribe(self, topic):
+        self.calls.append(("unsub", topic))
+
+
+def _watcher(topic, connected):
+    w = verify.ReadsWatcher.__new__(verify.ReadsWatcher)
+    w.topic, w._c = topic, _FakeMqtt(connected)
+    return w
+
+
+def test_watch_moves_a_live_subscription_to_the_new_topic():
+    w = _watcher("trakrf.id/X/reads", connected=True)
+    w.watch("org/X/reads")
+    assert w.topic == "org/X/reads"
+    assert w._c.calls == [("unsub", "trakrf.id/X/reads"), ("sub", "org/X/reads")]
+
+
+def test_watch_before_connect_only_changes_what_on_connect_subscribes():
+    w = _watcher("trakrf.id/X/reads", connected=False)
+    w.watch("org/X/reads")
+    assert w.topic == "org/X/reads" and w._c.calls == []
+
+
+def test_watch_the_same_topic_is_a_no_op():
+    w = _watcher("org/X/reads", connected=True)
+    w.watch("org/X/reads")
+    assert w._c.calls == []
