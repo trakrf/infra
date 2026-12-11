@@ -39,7 +39,7 @@ READBACK_LABELS = {p.GET_BROKER: "broker", p.GET_CLIENT_ID: "client id", p.GET_T
 
 
 def org_slug(value: str) -> str:
-    if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", value):
+    if not re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?", value):
         raise argparse.ArgumentTypeError("use the exact organization slug, e.g. example-org; "
                                          "no slashes, wildcards or spaces")
     return value

@@ -142,7 +142,12 @@ def test_no_topic_base_is_a_usage_error_before_anything_runs(action, monkeypatch
     assert e.value.code == cli.EXIT_USAGE == 2
 
 
-@pytest.mark.parametrize("bad", ["", "a/b", "+", "#", "two words"])
+@pytest.mark.parametrize("slug", ["example-org", "acme.com", "a"])
+def test_org_slug_accepts_plain_and_domain_slugs(slug):
+    assert cli.org_slug(slug) == slug
+
+
+@pytest.mark.parametrize("bad", ["", "a/b", "+", "#", "two words", ".acme", "acme."])
 def test_a_topic_base_that_is_not_one_topic_level_is_a_usage_error(bad):
     with pytest.raises(SystemExit) as e:
         cli.main(["recert", "--mac", MAC, "--env", "preview", "--topic-base", bad])
