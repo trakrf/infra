@@ -1,0 +1,26 @@
+# helm/monitoring/manifests/notifications-prometheusrule.yaml
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: trakrf-notifications
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: trakrf
+spec:
+  groups:
+    - name: trakrf-notifications
+      rules:
+        # An email or SMS provider refused our account: a bad or revoked key, an
+        # unverified sending domain, a used-up quota, or bad Twilio credentials.
+        # Customer alerts then wait and are retried, every 5 minutes for the first
+        # hour and every 15 after that, for up to 7 days. Each retry counts as
+        # "held", so a 20m window keeps this firing between the slower retries.
+        # It resolves once alerts go out again.
+        - alert: NotificationAlertsWaiting
+          expr: sum by (namespace) (increase(trakrf_outbox_deliveries_total{result="held"}[20m])) > 0
+          labels:
+            severity: critical
+          annotations:
+            summary: "Customer alerts are waiting because a provider refused our account"
+            description: 'Email or SMS provider is refusing our account in {{ $labels.namespace }}. Alerts are held and retried for up to 7 days, then dropped. Check the Resend and Twilio keys, sending domain and quota.'
