@@ -1,4 +1,7 @@
 from gls10 import verify
+from types import SimpleNamespace
+import json
+import pytest
 
 LOG = """\
 1795014474: Client 0CB8151E683A already connected, closing old connection.
@@ -52,6 +55,44 @@ def test_result_requires_both_connect_and_reads():
     assert not verify.Result(connect=None, reads=3).passed
     assert not verify.Result(connect=c, reads=0).passed
 
+
+def test_reads_mode_verifies_publishing_without_inventing_a_connect(monkeypatch):
+    monkeypatch.setattr(verify, "broker_log", lambda *a: pytest.fail("kubectl called"))
+    result = verify.wait_for_unit("preview", "020000000001", 10.5, FakeWatcher([10.6]),
+                                  timeout=0, say=lambda _: None, log_check=False)
+    assert result.passed and result.connect is None and not result.log_checked
+
+
+def test_reads_from_before_the_reboot_do_not_pass():
+    result = verify.wait_for_unit("preview", "020000000001", 10.5, FakeWatcher([10.4]),
+                                  timeout=0, say=lambda _: None, log_check=False)
+    assert not result.passed
+
+
+@pytest.mark.parametrize("payload,retained,expected", [
+    ({"dev_ble_mac": "02:00:00:00:00:01", "dev_list": [{"mac": "ABC"}]}, False, True),
+    ({"dev_ble_mac": "020000000001", "dev_list": [{"mac": "ABC"}]}, True, False),
+    ({"dev_ble_mac": "OTHER", "dev_list": [{"mac": "ABC"}]}, False, False),
+    ({"dev_ble_mac": "020000000001", "dev_list": []}, False, False),
+    ([], False, False),
+])
+def test_only_fresh_matching_scan_messages_count(payload, retained, expected):
+    msg = SimpleNamespace(payload=json.dumps(payload).encode(), retain=retained)
+    assert verify.is_unit_read(msg, "020000000001") is expected
+
+
+def test_watcher_rejects_wrong_topic_and_accepts_matching_message():
+    from gls10.creds import BrokerCreds
+
+    topic = "example-org/020000000001/reads"
+    watcher = verify.ReadsWatcher(BrokerCreds("u", "p", "h"), topic)
+    msg = SimpleNamespace(topic="another-org/020000000001/reads", retain=False,
+                          payload=b'{"dev_ble_mac":"020000000001","dev_list":[{"mac":"ABC"}]}')
+    watcher._c.on_message(None, None, msg)
+    assert watcher.reads_since(0) == 0
+    msg.topic = topic
+    watcher._c.on_message(None, None, msg)
+    assert watcher.reads_since(0) == 1
 
 def _no_log(env, since):
     raise AssertionError("broker log was read")

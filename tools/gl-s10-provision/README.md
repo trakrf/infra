@@ -6,8 +6,40 @@ proxy, without the GL.iNet app. The operating procedure is in
 
 ```sh
 uv run gls10 --help
+uv run python onboard.py
 uv run pytest            # unit tests; no radio, cluster or network needed
 ```
+
+The plan command above prompts for your own values without accessing hardware.
+For a fully specified native plan, this example uses a **synthetic MAC and network**;
+replace them with your selected gateway and site details:
+
+```sh
+uv run gls10 plan --mac 02:00:00:00:00:01 --env preview \
+  --topic-base example-org --ssid 'Example WiFi'
+```
+
+For guided Wi-Fi onboarding, run `uv run python onboard.py --stage all`. It asks
+for the org and environment, discovers ESPHome endpoints and advertising GL-S10s,
+requires explicit device selection, and asks for the network and reader name.
+Each operator selects their own proxy or another authorized proxy for that run.
+There is no shared default. Interactive runs confirm `ESPHOME_PROXY_HOST` before
+using it; `--proxy` selects a host explicitly. Discovery does not establish ownership.
+It reads the gateway, preflights broker access, runs pass 1, pauses for physical
+pairing, then installs certificates and verifies publishing. Pass every required
+input as flags for unattended stages. Omit `--stage all` for a network-free plan.
+Records live outside the checkout under `$XDG_STATE_HOME/trakrf/onboarding/`
+(default `~/.local/state/trakrf/onboarding/`). Keep them private.
+Use `--stage certs` to resume pass 2, or `--output-dir` to choose a record directory.
+
+Load credentials with `uv run --env-file /path/to/.env.local ...` or let the script
+prompt locally. `gls10` uses `MQTT_USER`/`MQTT_PASS` without kubectl when both are
+set, and reports that the broker log was not checked. Otherwise the native tool
+uses the cluster-backed path. The guided workflow always collects a complete
+pair and requires the org slug, supplying `--topic-base` on both passes.
+Always supply that flag on native provision/recert commands; their legacy default
+is unchanged by the guided workflow.
+A label marked BLE MAC already gives the `--mac` address; confirm with `info`.
 
 ## Protocol
 
@@ -24,7 +56,8 @@ FE 01 | len u16 BE (whole frame) | count u8 | crc16 u16 BE | ciphertext
 - The ciphertext is AES-128-CBC with PKCS7 padding, IV = ASCII `"0"` x 16, over
   `[cmd || data]`.
 - The key is `"goodlife--00"` + the upper-hex CRC-16/XMODEM of the uppercase,
-  colon-free BLE MAC. For `C4DEE229A176` that gives `goodlife--002691`.
+  colon-free BLE MAC. For the synthetic address `020000000001`, that gives
+  `goodlife--00A905`.
 - Payload fields are newline-terminated. A reply's first field is its status;
   `\x00` means OK. Long replies span several notifications and are reassembled
   by the length field.
@@ -61,15 +94,17 @@ Read commands the app also sends: `0x0f` timezone (`UTC-8`), `0x13`
 | `plan.py`       | The ordered writes for `provision` and `recert`. Pure.              |
 | `certs.py`      | Holds the pinned root (Let's Encrypt Root YE), checks the broker's live chain leads to it, and generates the dummy client pair. |
 | `certserver.py` | In-memory plain-HTTP server under a random path token; records the three GETs. |
-| `creds.py`      | Broker credentials from `trakrf-mosquitto-auth`; masks every secret in output. |
+| `creds.py`      | Broker credentials from MQTT_USER/MQTT_PASS or `trakrf-mosquitto-auth`; masks secrets. |
 | `lock.py`       | `flock` on `/tmp/ble-mcp-test.radio.lock`, the shared radio's lock. |
 | `ble.py`        | One BLE session through the ESPHome proxy.                          |
-| `verify.py`     | Broker log connect line plus a `reads` message after it → PASS/FAIL. |
-| `cli.py`        | `ca`, `info`, `provision`, `recert`.                                |
+| `verify.py`     | Auth/subscription preflight, fresh matching reads, optional broker-log proof. |
+| `cli.py`        | `plan`, `ca`, `info`, `verify`, `provision`, `recert`.                |
+| `onboard.py`    | Recorded Wi-Fi onboarding, physical pairing pause, resumable cert pass. |
 
-`scripts/snoop_decode.py` decodes an Android btsnoop capture of the GL.iNet
+`tools/gl-s10-provision/scripts/snoop_decode.py` decodes an Android btsnoop capture of the GL.iNet
 app, which is how the command map above was read. Run
-`uv run python scripts/snoop_decode.py LOG BLE_MAC`; its docstring says how to
+`uv run --project tools/gl-s10-provision python tools/gl-s10-provision/scripts/snoop_decode.py LOG BLE_MAC`
+from the repo root; its docstring says how to
 capture.
 
 ## Why the cert step looks like this
