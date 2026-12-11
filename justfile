@@ -293,6 +293,12 @@ _db-secret ROLE NS PW:
 #   MOSQUITTO_READONLY_PASSWORD  for the subscribe-only `trakrf-readonly` user
 #                        (ACL in helm/trakrf-mosquitto). Only its hash lands in
 #                        the Secret; hand the password out via the password manager.
+#   MOSQUITTO_EXPORTER_PASSWORD  for the `trakrf-exporter` user the metrics
+#                        exporter sidecar logs in as when
+#                        exporter.ownLogin.enabled is set (helm/trakrf-mosquitto).
+#                        It only reads $SYS on the loopback listener and has no
+#                        ACL entry, so it can do nothing on :8883. Generate it like
+#                        MOSQUITTO_PASSWORD; nobody needs to be handed it.
 # Idempotent. Re-running rotates the Secret; Stakater Reloader bounces both
 # env pods automatically (the trakrf-mosquitto Deployment carries the
 # `reloader.stakater.com/auto: "true"` annotation).
@@ -303,18 +309,21 @@ mosquitto-secrets:
     @test -n "${MOSQUITTO_USER:-}" || { echo "ERROR: MOSQUITTO_USER not set in .env.local"; exit 1; }
     @test -n "${MOSQUITTO_PASSWORD:-}" || { echo "ERROR: MOSQUITTO_PASSWORD not set in .env.local"; exit 1; }
     @test -n "${MOSQUITTO_READONLY_PASSWORD:-}" || { echo "ERROR: MOSQUITTO_READONLY_PASSWORD not set in .env.local"; exit 1; }
+    @test -n "${MOSQUITTO_EXPORTER_PASSWORD:-}" || { echo "ERROR: MOSQUITTO_EXPORTER_PASSWORD not set in .env.local"; exit 1; }
     @# Use a throwaway eclipse-mosquitto container so we don't depend on a host
     @# mosquitto_passwd binary. Builds the hashed password_file for the shared
-    @# trakrf-mqtt user plus trakrf-readonly (no -c: append), then folds it into
-    @# a Secret alongside the literal shared creds.
+    @# trakrf-mqtt user plus trakrf-readonly and trakrf-exporter (no -c: append),
+    @# then folds it into a Secret alongside the literal shared and exporter creds.
     @PASSWD_FILE=$(docker run --rm eclipse-mosquitto:2.0.21 sh -c \
       "mosquitto_passwd -b -c /tmp/passwd '${MOSQUITTO_USER}' '${MOSQUITTO_PASSWORD}' >/dev/null; \
        mosquitto_passwd -b /tmp/passwd trakrf-readonly '${MOSQUITTO_READONLY_PASSWORD}' >/dev/null; \
+       mosquitto_passwd -b /tmp/passwd trakrf-exporter '${MOSQUITTO_EXPORTER_PASSWORD}' >/dev/null; \
        cat /tmp/passwd") && \
      kubectl create secret generic trakrf-mosquitto-auth -n trakrf-system \
        --from-literal=passwd="$PASSWD_FILE" \
        --from-literal=username="${MOSQUITTO_USER}" \
        --from-literal=password="${MOSQUITTO_PASSWORD}" \
+       --from-literal=exporter_password="${MOSQUITTO_EXPORTER_PASSWORD}" \
        --dry-run=client -o yaml | kubectl apply -f -
     @kubectl annotate --overwrite secret trakrf-mosquitto-auth -n trakrf-system \
       reflector.v1.k8s.emberstack.com/reflection-allowed=true \

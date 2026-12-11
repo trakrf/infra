@@ -99,6 +99,17 @@ spec:
           env:
             - name: BROKER_ENDPOINT
               value: "tcp://localhost:1883"
+            {{- if .Values.exporter.ownLogin.enabled }}
+            - name: MQTT_USER
+              value: {{ .Values.exporter.ownLogin.username | quote }}
+            - name: MQTT_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.authSecret }}
+                  key: exporter_password
+            - name: MQTT_CLIENT_ID
+              value: {{ .Values.exporter.ownLogin.clientId | quote }}
+            {{- else }}
             - name: MQTT_USER
               valueFrom:
                 secretKeyRef:
@@ -109,6 +120,7 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.authSecret }}
                   key: password
+            {{- end }}
             - name: BIND_ADDRESS
               value: ":{{ .Values.exporter.port }}"
           readinessProbe:
