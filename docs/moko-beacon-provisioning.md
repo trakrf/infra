@@ -104,14 +104,14 @@ profile's `name`.
 A CSV of `mac[, name]`; `#` lines are comments:
 
 ```
-# Organized Chaos, preview
+# Example Org, preview
 CFFBF5816BC9, Alice
 F5DD8790E84F, Bob
 ```
 
 ```sh
-direnv exec ../.. uv run moko-beacon batch --file oc-tags.csv --dry-run
-direnv exec ../.. uv run moko-beacon batch --file oc-tags.csv --verify-env preview
+direnv exec ../.. uv run moko-beacon batch --file example-tags.csv --dry-run
+direnv exec ../.. uv run moko-beacon batch --file example-tags.csv --verify-env preview
 ```
 
 The file is rejected before any radio traffic if a MAC repeats. One
@@ -124,8 +124,9 @@ at the end has a row per tag, and the exit is 1 if any failed.
 direnv exec ../.. uv run moko-beacon verify --mac F5DD8790E84F --env preview --verify-seconds 90
 ```
 
-This subscribes to `trakrf.id/+/reads` on the env's broker and decodes every
-advertisement of that tag that any GL-S10 reports. It fails if:
+This subscribes to `+/+/reads` on the env's broker, which is every org's
+gateways, and decodes every advertisement of that tag that any of them reports.
+`--topic-base <org-slug>` narrows it to one org. It fails if:
 
 - a frame the profile turns on is not seen, or one it turns off still is
 - the iBeacon UUID/major/minor is not the profile's

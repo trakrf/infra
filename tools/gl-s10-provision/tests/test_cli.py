@@ -133,6 +133,21 @@ def test_missing_proxy_host_is_a_usage_error(monkeypatch, capsys):
     assert cli.main(["info", "--mac", MAC]) == cli.EXIT_USAGE
 
 
+@pytest.mark.parametrize("action", ["provision", "recert"])
+def test_no_topic_base_is_a_usage_error_before_anything_runs(action, monkeypatch):
+    monkeypatch.setattr(cli.creds, "broker_creds", lambda env: pytest.fail("went past parsing"))
+    with pytest.raises(SystemExit) as e:
+        cli.main([action, "--mac", MAC, "--env", "preview"])
+    assert e.value.code == cli.EXIT_USAGE == 2
+
+
+@pytest.mark.parametrize("bad", ["", "a/b", "+", "#", "two words"])
+def test_a_topic_base_that_is_not_one_topic_level_is_a_usage_error(bad):
+    with pytest.raises(SystemExit) as e:
+        cli.main(["recert", "--mac", MAC, "--env", "preview", "--topic-base", bad])
+    assert e.value.code == cli.EXIT_USAGE
+
+
 def test_provision_with_ssid_stops_after_pass_1_and_names_the_next_command(
         monkeypatch, tmp_path, capsys):
     from gls10 import creds as creds_mod
@@ -150,11 +165,12 @@ def test_provision_with_ssid_stops_after_pass_1_and_names_the_next_command(
         return 0.0
 
     monkeypatch.setattr(cli, "_ble", fake_ble)
-    code = cli.main(["provision", "--mac", MAC, "--env", "preview", "--ssid", "myssid"])
+    code = cli.main(["provision", "--mac", MAC, "--env", "preview", "--ssid", "myssid",
+                     "--topic-base", "some-org"])
     out = capsys.readouterr().out
     assert code == cli.EXIT_NEXT_PASS
     assert p.CERT_URL not in sent and p.WIFI_CONNECT in sent
-    assert f"gls10 recert --mac {MAC} --env preview" in out
+    assert f"gls10 recert --mac {MAC} --env preview --topic-base some-org" in out
     assert "wifi-pw" not in out and "broker-pw" not in out
 
 

@@ -2,8 +2,8 @@
 
   gls10 ca        --env preview               check the broker still chains to the pinned root
   gls10 info      --mac <BLE MAC>              read-only: device info + MQTT config
-  gls10 provision --mac <BLE MAC> --env preview [--ssid <ssid>]   (WIFI_PASS from env)
-  gls10 recert    --mac <BLE MAC> --env preview
+  gls10 provision --mac <BLE MAC> --env preview --topic-base <org-slug> [--ssid <ssid>]   (WIFI_PASS from env)
+  gls10 recert    --mac <BLE MAC> --env preview --topic-base <org-slug>
 
 A unit with a network (Ethernet) provisions in one pass. A Wi-Fi-only unit needs
 two: `provision --ssid` saves MQTT + Wi-Fi and reboots it onto Wi-Fi (exit 3);
@@ -111,6 +111,13 @@ async def configure(sess, steps: list[plan.Step], expected: dict[int, list[str]]
     return t0
 
 
+def _topic_base(value: str) -> str:
+    """One MQTT topic level: it becomes the first segment of the unit's topics."""
+    if not value or any(c in value for c in "/+#") or any(c.isspace() for c in value):
+        raise argparse.ArgumentTypeError("must be one topic level, like an org slug")
+    return value
+
+
 def _parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="gls10", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -128,7 +135,8 @@ def _parser() -> argparse.ArgumentParser:
         sp.add_argument("--serve-port", type=int, default=0)
         sp.add_argument("--fetch-timeout", type=float, default=60)
         sp.add_argument("--verify-timeout", type=float, default=180)
-        sp.add_argument("--topic-base", default="trakrf.id")
+        sp.add_argument("--topic-base", required=True, type=_topic_base,
+                        help="the org slug, e.g. example-org")
         if name == "provision":
             sp.add_argument("--ssid", help="also join this Wi-Fi; password from env WIFI_PASS")
     return ap
@@ -248,8 +256,8 @@ def _wifi_pass1(args, proxy: str, bc: creds.BrokerCreds, cid: str,
     say(f"  MQTT settings and Wi-Fi {wifi[0]!r} saved; the unit is rebooting to join Wi-Fi.")
     say("  It cannot fetch certs until it is on the network. Put it back in pairing mode")
     say("  (hold Reset while powering on), then run:")
-    tb = "" if args.topic_base == "trakrf.id" else f" --topic-base {args.topic_base}"
-    say(f"    gls10 recert --mac {p.colon_mac(args.mac)} --env {args.env}{tb}")
+    say(f"    gls10 recert --mac {p.colon_mac(args.mac)} --env {args.env} "
+        f"--topic-base {args.topic_base}")
     return EXIT_NEXT_PASS
 
 

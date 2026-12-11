@@ -1,7 +1,7 @@
 from mk107.cli import main
 
 ARGS = ["provision", "--mac", "40:91:51:A6:5C:96", "--env", "preview", "--ssid", "net",
-        "--topic-base", "organized-chaos"]
+        "--topic-base", "example-org"]
 
 
 def test_dry_run_needs_no_radio_cluster_or_secrets(capsys, monkeypatch):
@@ -10,7 +10,7 @@ def test_dry_run_needs_no_radio_cluster_or_secrets(capsys, monkeypatch):
     assert main(ARGS + ["--dry-run"]) == 0
     out = capsys.readouterr().out
     assert "plan mqtt host mqtt.preview.gke.trakrf.id" in out
-    assert "plan publish organized-chaos/409151A65C96/reads" in out
+    assert "plan publish example-org/409151A65C96/reads" in out
     assert out.rstrip().endswith("plan exit pairing mode")
 
 
