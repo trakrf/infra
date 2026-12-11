@@ -11,6 +11,9 @@ are stopped/deprovisioned and out of scope for this document.
 
 ## 1. Authenticate
 
+No account yet, or need a grant? See [access.md](access.md) for onboarding,
+roles, and what to rotate when someone leaves.
+
 Zero to ready in one command:
 
 ```sh
@@ -667,6 +670,7 @@ or run those from the main checkout.
 
 ## See also
 
+- [access.md](access.md) — team access: onboarding, roles, leaver runbook.
 - [backups.md](backups.md) — logical dumps, WAL archiving, PITR, restores.
 - [db-migration.md](db-migration.md) — schema migration procedure.
 - [prod-cutover.md](prod-cutover.md) — the production cutover record.
