@@ -116,7 +116,11 @@ envs:
       # match. Preview fills from e2e/Playwright churn (TRA ticket for periodic
       # prune); 20Gi is headroom, not a permanent answer. Omitted on prod, which
       # keeps the chart's 10Gi default.
-      storageSize: 20Gi
+      # Bumped 20Gi→40Gi 2026-12-11: filled again, same CrashLoopBackOff on CNPG
+      # "Not enough disk space". The GL-S10s on preview add ~700 MB/day of
+      # tag_scans, and the June–August asset_scans soak data (~6 GB) is kept on
+      # purpose as a query/index stress test.
+      storageSize: 40Gi
   prod:
     dbHost: trakrf-db-prod-rw.trakrf-prod
     ingressEnabled: true
