@@ -50,7 +50,7 @@ class Result:
 
 
 def is_unit_read(msg, cid: str) -> bool:
-    """Ignore stale retained messages, foreign devices and non-scan payloads."""
+    """Ignore stale retained messages, foreign devices and malformed payloads."""
     if msg.retain:
         return False
     try:
@@ -59,8 +59,8 @@ def is_unit_read(msg, cid: str) -> bool:
         return False
     return (isinstance(payload, dict)
             and str(payload.get("dev_ble_mac", "")).replace(":", "").upper() == cid
-            and isinstance(payload.get("dev_list"), list)
-            and bool(payload["dev_list"]))
+            # an empty batch still proves the unit publishes: no badges in range is normal
+            and isinstance(payload.get("dev_list"), list))
 
 
 def find_connect(log: str, cid: str, since: int) -> Connect | None:
@@ -110,7 +110,7 @@ class ReadsWatcher:
             self._ready.set()
 
         def on_message(_client, _ud, msg):
-            if msg.topic != topic or not is_unit_read(msg, cid):
+            if msg.topic != self.topic or not is_unit_read(msg, cid):  # self.topic: watch() may move it
                 return
             with self._lock:
                 self.arrivals.append(time.time())

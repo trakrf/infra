@@ -234,8 +234,9 @@ another intermediate. Re-cert it once to move it onto the root.
 - **Read-only publishing check, no cluster:**
   `uv run --env-file /path/to/.env.local gls10 verify --mac 02:00:00:00:00:12 --env preview --topic-base example-org`.
   This needs no BLE/proxy access and changes no gateway settings. Retained
-  messages, other device MACs, empty scan batches and unrelated topics do not
-  count. Reads prove publishing, not an independently logged client connection;
+  messages, other device MACs, malformed payloads and unrelated topics do not
+  count. An empty scan batch counts: it proves the unit publishes even with no
+  badges in range. Reads prove publishing, not an independently logged client connection;
   another authorized publisher could imitate the payload.
 - **Exit 75, `radio busy`:** another session holds the radio. The message names
   the holder. Nothing was sent.

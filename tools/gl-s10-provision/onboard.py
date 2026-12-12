@@ -173,7 +173,7 @@ def main(argv=None):
         os.environ["ESPHOME_PROXY_HOST"] = args.proxy
 
     cid = protocol.client_id(args.mac)
-    state_home = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state")))
+    state_home = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")  # XDG: empty means unset
     output = args.output_dir or state_home / "trakrf/onboarding" / args.org / cid
     output.mkdir(parents=True, exist_ok=True, mode=0o700)
     stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%S%fZ")

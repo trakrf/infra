@@ -111,6 +111,15 @@ def test_default_records_directory_is_outside_the_checkout(script, monkeypatch, 
     assert len(files) == 2
 
 
+def test_empty_xdg_state_home_falls_back_to_home(script, monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_STATE_HOME", "")
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.chdir(tmp_path)
+    assert script.main(args(tmp_path, "plan")[:-2]) == 0
+    assert len(list((tmp_path / "home/.local/state/trakrf/onboarding").rglob("*.json"))) == 2
+    assert not (tmp_path / "trakrf").exists()
+
+
 def test_missing_flags_in_a_noninteractive_run_fail_before_discovery(script, monkeypatch):
     monkeypatch.setattr(script.sys.stdin, "isatty", lambda: False)
     monkeypatch.setattr(script.discovery, "proxies", lambda: pytest.fail("network accessed"))

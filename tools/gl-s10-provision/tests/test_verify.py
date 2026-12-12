@@ -73,7 +73,8 @@ def test_reads_from_before_the_reboot_do_not_pass():
     ({"dev_ble_mac": "02:00:00:00:00:01", "dev_list": [{"mac": "ABC"}]}, False, True),
     ({"dev_ble_mac": "020000000001", "dev_list": [{"mac": "ABC"}]}, True, False),
     ({"dev_ble_mac": "OTHER", "dev_list": [{"mac": "ABC"}]}, False, False),
-    ({"dev_ble_mac": "020000000001", "dev_list": []}, False, False),
+    ({"dev_ble_mac": "020000000001", "dev_list": []}, False, True),
+    ({"dev_ble_mac": "020000000001"}, False, False),
     ([], False, False),
 ])
 def test_only_fresh_matching_scan_messages_count(payload, retained, expected):
@@ -91,6 +92,17 @@ def test_watcher_rejects_wrong_topic_and_accepts_matching_message():
     watcher._c.on_message(None, None, msg)
     assert watcher.reads_since(0) == 0
     msg.topic = topic
+    watcher._c.on_message(None, None, msg)
+    assert watcher.reads_since(0) == 1
+
+
+def test_watcher_counts_reads_on_the_topic_it_switched_to():
+    from gls10.creds import BrokerCreds
+
+    watcher = verify.ReadsWatcher(BrokerCreds("u", "p", "h"), "example-org/020000000001/reads")
+    watcher.watch("trakrf.id/020000000001/reads")
+    msg = SimpleNamespace(topic="trakrf.id/020000000001/reads", retain=False,
+                          payload=b'{"dev_ble_mac":"020000000001","dev_list":[]}')
     watcher._c.on_message(None, None, msg)
     assert watcher.reads_since(0) == 1
 
