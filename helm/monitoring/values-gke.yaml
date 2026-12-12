@@ -53,7 +53,7 @@ grafana:
     annotations:
       iam.gke.io/gcp-service-account: grafana-demo@trakrf-494211.iam.gserviceaccount.com
   plugins:
-    - googlecloud-logging-datasource
+    - googlecloud-logging-datasource@1.9.0  # pinned: Grafana auto-updates unpinned plugins at startup
   additionalDataSources:
     - name: Google Cloud Logging
       type: googlecloud-logging-datasource
