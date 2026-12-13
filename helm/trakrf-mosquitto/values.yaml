@@ -83,7 +83,7 @@ exporter:
   # never passes. The Deployment is Recreate, so the broker pod would then never
   # become ready, and every device on this broker would be cut off.
   ownLogin:
-    enabled: false
+    enabled: true
     username: trakrf-exporter
     # A fixed id instead of the broker's auto-<uuid>, so the exporter is
     # recognisable in the broker log.
