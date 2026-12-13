@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import nullcontext
 
 import pytest
 
@@ -141,7 +142,12 @@ def test_no_topic_base_is_a_usage_error_before_anything_runs(action, monkeypatch
     assert e.value.code == cli.EXIT_USAGE == 2
 
 
-@pytest.mark.parametrize("bad", ["", "a/b", "+", "#", "two words"])
+@pytest.mark.parametrize("slug", ["example-org", "acme.com", "a"])
+def test_org_slug_accepts_plain_and_domain_slugs(slug):
+    assert cli.org_slug(slug) == slug
+
+
+@pytest.mark.parametrize("bad", ["", "a/b", "+", "#", "two words", ".acme", "acme."])
 def test_a_topic_base_that_is_not_one_topic_level_is_a_usage_error(bad):
     with pytest.raises(SystemExit) as e:
         cli.main(["recert", "--mac", MAC, "--env", "preview", "--topic-base", bad])
@@ -156,7 +162,7 @@ def test_provision_with_ssid_stops_after_pass_1_and_names_the_next_command(
     monkeypatch.setenv("WIFI_PASS", "wifi-pw")
     monkeypatch.setenv("BLE_MCP_RADIO_LOCK", str(tmp_path / "radio.lock"))
     monkeypatch.setattr(cli.creds, "broker_creds",
-                        lambda env: creds_mod.BrokerCreds("u", "broker-pw", "h"))
+                        lambda env, **kw: creds_mod.BrokerCreds("u", "broker-pw", "h"))
     sent = []
 
     async def fake_ble(sess, steps, expected, server, fetch_timeout, say):
@@ -165,12 +171,14 @@ def test_provision_with_ssid_stops_after_pass_1_and_names_the_next_command(
         return 0.0
 
     monkeypatch.setattr(cli, "_ble", fake_ble)
+    monkeypatch.setattr(cli.verify, "ReadsWatcher", lambda *a: nullcontext())
     code = cli.main(["provision", "--mac", MAC, "--env", "preview", "--ssid", "myssid",
-                     "--topic-base", "some-org"])
+                     "--topic-base", "example-org"])
     out = capsys.readouterr().out
     assert code == cli.EXIT_NEXT_PASS
     assert p.CERT_URL not in sent and p.WIFI_CONNECT in sent
-    assert f"gls10 recert --mac {MAC} --env preview --topic-base some-org" in out
+    assert f"gls10 recert --mac {MAC} --env preview" in out
+    assert "--topic-base example-org" in out
     assert "wifi-pw" not in out and "broker-pw" not in out
 
 

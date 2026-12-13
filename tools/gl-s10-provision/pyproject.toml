@@ -16,6 +16,7 @@ dependencies = [
     "habluetooth==6.26.7",
     "cryptography>=48.0.1",
     "paho-mqtt>=2.1.0",
+    "zeroconf==0.154.0",
 ]
 
 [project.scripts]
