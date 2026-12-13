@@ -13,6 +13,8 @@ import json
 import os
 from pathlib import Path
 
+from aioesphomeapi import APIConnectionError
+
 from gls10.lock import RadioBusy, radio_lock
 from gls10 import discovery
 
@@ -51,6 +53,9 @@ def main():
     except RadioBusy as error:
         print(str(error))
         return 75
+    except APIConnectionError as error:
+        print(f"FAIL: cannot scan through proxy {args.proxy}: {error}")
+        return 1
     report = {"proxy": args.proxy, "scan_seconds": args.seconds, "candidates": found,
               "next_step": "Confirm the badge MAC with moko-beacon read; discovery does not prove model or ownership."}
     text = json.dumps(report, indent=2) + "\n"

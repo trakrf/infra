@@ -198,7 +198,11 @@ def main(argv=None):
                                         + (["--ssid", args.ssid] if args.ssid else [])
                                         + (["--name", args.name] if args.name else []))
     plan = cli.onboarding_plan(plan_args)
+    if args.stage == "certs":
+        plan["commands"] = [plan["commands"][0], cli.next_command(plan_args, "recert")]
     plan_file = output / f"{stamp}-plan.json"
+    for record in (transcript, checkpoint, plan_file):
+        record.touch(mode=0o600)  # --output-dir may be a directory others can read
     plan_file.write_text(json.dumps(plan, indent=2) + "\n")
     state["plan"] = str(plan_file)
     save()

@@ -37,8 +37,7 @@ prompt locally. `gls10` uses `MQTT_USER`/`MQTT_PASS` without kubectl when both a
 set, and reports that the broker log was not checked. Otherwise the native tool
 uses the cluster-backed path. The guided workflow always collects a complete
 pair and requires the org slug, supplying `--topic-base` on both passes.
-Always supply that flag on native provision/recert commands; their legacy default
-is unchanged by the guided workflow.
+Native provision/recert commands require that flag too.
 A label marked BLE MAC already gives the `--mac` address; confirm with `info`.
 
 ## Protocol

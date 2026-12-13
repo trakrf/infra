@@ -16,9 +16,8 @@ changes. No GL.iNet app is involved. The tool is `tools/gl-s10-provision/`
   reading cluster logs. Otherwise the native tool uses the cluster. The guided
   workflow collects both values before invoking it. Credentials are never printed.
 - **The exact TrakRF organization slug.** The guided workflow requires it and
-  supplies `--topic-base` on both passes. Always pass that flag when running native
-  commands: they currently retain a legacy default. Register the reader under the
-  same organization and exact reads topic.
+  supplies `--topic-base` on both passes. Native commands require that flag.
+  Register the reader under the same organization and exact reads topic.
 - **`uv`** installed. The first run installs Python 3.13 and the dependencies.
 - **The radio is shared.** The tool takes the same flock as ble-mcp-test's
   `bin/ble-radio-lock`, and exits 75 without sending anything if another
@@ -43,6 +42,10 @@ From `tools/gl-s10-provision`, start the guided workflow:
 ```sh
 uv run python onboard.py --stage all
 ```
+
+This flow is for Wi-Fi units. For a unit on Ethernet, use `gls10 provision`
+([one pass](#ethernet-one-pass)); `--stage certs` alone does not write its broker
+settings.
 
 It asks for the organization slug and target environment, discovers ESPHome
 native-API endpoints with mDNS, and requires you to select the intended proxy.

@@ -48,6 +48,11 @@ def test_wifi_and_resume_record_steps_and_redact_secrets(script, monkeypatch, tm
     for path in tmp_path.iterdir():
         content = path.read_text()
         assert "broker-secret" not in content and "wifi-secret" not in content
+        assert path.stat().st_mode & 0o777 == 0o600
+    planned = json.loads(next(p for p in tmp_path.glob("*-plan.json")
+                              if p.name.replace("-plan.json", "-certs.log") in
+                              {log.name for log in tmp_path.glob("*.log")}).read_text())["commands"]
+    assert [c.split()[1] for c in planned] == ["info", "recert"]
     records = [json.loads(p.read_text()) for p in tmp_path.glob("*.json") if "-plan" not in p.name]
     assert sorted(len(r["steps"]) for r in records) == [2, 2]
 

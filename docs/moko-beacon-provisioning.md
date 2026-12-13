@@ -141,8 +141,8 @@ at the end has a row per tag, and the exit is 1 if any failed.
 direnv exec ../.. uv run moko-beacon verify --mac 020000000101 --env preview --verify-seconds 90
 ```
 
-Pass `--topic-base <org-slug>` to watch that organization's gateway topics rather
-than the legacy default. With `MQTT_USER` and `MQTT_PASS` loaded locally, the
+Pass `--topic-base <org-slug>` to watch only that organization's gateway topics;
+the default is every organization's. With `MQTT_USER` and `MQTT_PASS` loaded locally, the
 shared credentials helper uses them without kubectl; for example:
 
 ```sh
