@@ -103,3 +103,24 @@ def test_no_plan_ever_contains_a_forbidden_command():
              + plan.wifi_join("mqtts://u:p@h:8883", "C4DEE229A176", "trakrf.id", ("s", "p"))
              + plan.recert("http://x/t/"))
     assert not {s.cmd for s in steps} & p.FORBIDDEN
+
+
+def test_edge_creds_plaintext_default_port(monkeypatch):
+    monkeypatch.setenv("MQTT_USER", "u")
+    monkeypatch.setenv("MQTT_PASS", "s3cret")
+    c = creds.edge_creds("192.168.8.10")
+    assert c.uri == "mqtt://u:s3cret@192.168.8.10:1883"
+    assert "s3cret" not in str(c) and not c.tls
+    assert creds.edge_creds("10.0.0.5:1884").port == 1884
+
+
+def test_edge_creds_need_env_login(monkeypatch):
+    monkeypatch.delenv("MQTT_USER", raising=False)
+    monkeypatch.delenv("MQTT_PASS", raising=False)
+    with pytest.raises(ValueError):
+        creds.edge_creds("192.168.8.10:1883")
+
+
+def test_mqtt_only_has_no_cert_step():
+    steps = plan.mqtt_only("mqtt://u:p@h:1883", "020000000001", "example-org")
+    assert [s.label for s in steps] == ["broker", "client id", "topics"]

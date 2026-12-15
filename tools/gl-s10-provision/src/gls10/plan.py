@@ -50,6 +50,11 @@ def provision(uri: str, cid: str, topic_base: str, cert_url: str) -> list[Step]:
     return _mqtt_steps(uri, cid, topic_base) + [cert_step(cert_url)]
 
 
+def mqtt_only(uri: str, cid: str, topic_base: str) -> list[Step]:
+    """A demo box's plaintext broker: nothing to fetch, so no cert step."""
+    return _mqtt_steps(uri, cid, topic_base)
+
+
 def wifi_join(uri: str, cid: str, topic_base: str, wifi: tuple[str, str]) -> list[Step]:
     return _mqtt_steps(uri, cid, topic_base) + [
         Step("Wi-Fi", p.WIFI_CONNECT, p.wifi_payload(*wifi), secret=True, wait=10.0)

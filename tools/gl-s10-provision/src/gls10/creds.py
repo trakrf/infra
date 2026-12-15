@@ -31,13 +31,28 @@ class BrokerCreds:
     password: str = field(repr=False)
     host: str
     from_env: bool = False  # no cluster access: verify cannot read the broker log
+    port: int = PORT
+    tls: bool = True  # False only for a demo box's own plaintext broker
 
     @property
     def uri(self) -> str:
-        return f"mqtts://{self.username}:{self.password}@{self.host}:{PORT}"
+        return f"{self._scheme}://{self.username}:{self.password}@{self.host}:{self.port}"
 
     def __str__(self) -> str:
-        return f"mqtts://{self.username}:<MASKED>@{self.host}:{PORT}"
+        return f"{self._scheme}://{self.username}:<MASKED>@{self.host}:{self.port}"
+
+    @property
+    def _scheme(self) -> str:
+        return "mqtts" if self.tls else "mqtt"
+
+
+def edge_creds(broker: str) -> BrokerCreds:
+    """A demo box's broker, HOST[:PORT] (default 1883, plaintext); login from env only."""
+    host, _, port = broker.partition(":")
+    user, pw = os.environ.get("MQTT_USER"), os.environ.get("MQTT_PASS")
+    if not (user and pw):
+        raise ValueError("a demo-box broker needs MQTT_USER and MQTT_PASS in the environment")
+    return BrokerCreds(user, pw, host, from_env=True, port=int(port or 1883), tls=False)
 
 
 def _kubectl(argv: list[str]) -> str:
