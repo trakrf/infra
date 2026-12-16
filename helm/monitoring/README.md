@@ -40,6 +40,8 @@ webhook. Routing lives in `values.yaml` under `alertmanager.config`:
 | Alerts | Receiver | Behaviour |
 |---|---|---|
 | `Watchdog` | `null` | Fires constantly by design; never posted |
+| `KubeNodePressure` | `discord-warning` | Chart marks it `info`; posted because the node is shared by everything |
+| `KubeNodeEviction` | `discord-critical` | Chart marks it `info`; an eviction has already moved a pod, so it pings |
 | `severity` `info` or `none` | `null` | Advisory only; still listed in the Alertmanager UI |
 | `severity: critical` | `discord-critical` | `@here` ping, red, repeats hourly |
 | everything else (`warning`, unlabelled) | `discord-warning` | Silent post, orange, repeats every 12h |
@@ -48,6 +50,14 @@ Both receivers post a green resolved message when the alert clears. The
 message layout is `templateFiles` → `trakrf-chat.tmpl` in `values.yaml`.
 `./scripts/test-alertmanager-config.sh` (run in CI) checks the config with
 amtool and asserts the routing above.
+
+Our own rules are `PrometheusRule` manifests in `manifests/`. Besides the
+ArgoCD and notification rules, `container-memory-prometheusrule.yaml` posts
+when a container is killed for running out of memory (`ContainerOOMKilled`,
+once per kill) and when its RSS stays above 90% of its memory limit for 15
+minutes (`ContainerMemoryNearLimit`; containers without a limit are skipped).
+`./scripts/test-prometheus-rules.sh` (run in CI) checks every rule with
+promtool and runs the unit tests in `tests/`.
 
 The receivers are `slack_configs` aimed at Discord's Slack-compatible
 endpoint (the webhook URL with `/slack` appended), not `discord_configs`.
@@ -89,6 +99,20 @@ amtool alert add --alertmanager.url=http://localhost:9093 \
 ```
 
 Use `severity=critical` instead to check the `@here` ping.
+
+### Node memory
+
+Open **Node Exporter / Nodes** in Grafana for the node as a whole, and
+**Kubernetes / Compute Resources / Node (Pods)** to see which pods use it.
+
+`kubectl top nodes` reads much higher than Grafana, and that is expected.
+`kubectl top` reports working set, which includes file cache the kernel is
+actively using (mostly the preview database's), as a share of allocatable
+memory. Grafana and `NodeMemoryHighUtilization` use `MemAvailable`, which
+counts that cache as free because the kernel can take it back. The kubelet
+evicts pods based on working set, though, so an eviction can happen while
+the 90% node alert is still quiet; that is what `KubeNodePressure` and
+`KubeNodeEviction` are for.
 
 ## Dashboards
 

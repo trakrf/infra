@@ -1,0 +1,60 @@
+# helm/monitoring/manifests/container-memory-prometheusrule.yaml
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: container-memory
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: trakrf
+spec:
+  groups:
+    - name: container-memory
+      rules:
+        # A container was killed for going over its memory limit. One kill is
+        # enough: the next one may take down something that matters, and the
+        # chart's crash-loop alerts need several restarts before they fire.
+        # The termination reason stays set after a kill, so on its own it would
+        # fire forever; pairing it with a restart in the last 10m makes this
+        # fire once per kill and resolve about 10 minutes later.
+        # A container with restartPolicy Never is not restarted, so its kill is
+        # not caught here.
+        - alert: ContainerOOMKilled
+          expr: |-
+            (
+              max by (namespace, pod, container) (
+                kube_pod_container_status_last_terminated_reason{job="kube-state-metrics", reason="OOMKilled"}
+              ) == 1
+            )
+            and on (namespace, pod, container)
+            (
+              max by (namespace, pod, container) (
+                increase(kube_pod_container_status_restarts_total{job="kube-state-metrics"}[10m])
+              ) > 0
+            )
+          labels:
+            severity: warning
+          annotations:
+            summary: "Container {{ $labels.container }} in {{ $labels.namespace }} was killed for running out of memory"
+            description: "{{ $labels.pod }} went over its memory limit and was restarted. Check its memory use in Grafana, then raise the limit or fix the leak."
+
+        # A container has stayed close to its memory limit. Measured on RSS,
+        # not working set: working set includes file cache the kernel can take
+        # back, which would make cache-heavy containers look full. Containers
+        # with no memory limit have no limit series, so the division drops them.
+        - alert: ContainerMemoryNearLimit
+          expr: |-
+            max by (namespace, pod, container) (
+              container_memory_rss{job="kubelet", metrics_path="/metrics/cadvisor", container!="", container!="POD"}
+            )
+            / on (namespace, pod, container)
+            max by (namespace, pod, container) (
+              kube_pod_container_resource_limits{job="kube-state-metrics", resource="memory"}
+            )
+            > 0.9
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Container {{ $labels.container }} in {{ $labels.namespace }} is close to its memory limit"
+            description: "{{ $labels.pod }} has used {{ $value | humanizePercentage }} of its memory limit for 15 minutes. If it goes over, it will be killed. Raise the limit or find out what is growing."

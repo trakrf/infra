@@ -62,6 +62,18 @@ alertmanager:
         - receiver: 'null'
           matchers:
             - alertname = "Watchdog"
+        # The chart marks node pressure and evictions as info, which the next
+        # route would drop. With a single node, both put prod and preview at
+        # risk together, so post them: pressure quietly, an eviction with
+        # @here, since it has already taken a pod off the node. Match by name
+        # so the rest of info stays quiet.
+        - receiver: discord-warning
+          matchers:
+            - alertname = "KubeNodePressure"
+        - receiver: discord-critical
+          matchers:
+            - alertname = "KubeNodeEviction"
+          repeat_interval: 1h
         # info / none are the chart's advisory alerts (CPUThrottlingHigh,
         # InfoInhibitor, …) — visible in the Alertmanager UI, not worth a post.
         - receiver: 'null'

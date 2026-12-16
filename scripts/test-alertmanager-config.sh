@@ -52,6 +52,11 @@ route alertname=Watchdog severity=none                          'null'
 route alertname=ArgoCDControllerCrashLooping severity=warning   discord-warning
 route alertname=KubePodCrashLooping severity=critical           discord-critical
 route alertname=CPUThrottlingHigh severity=info                 'null'
+# Node pressure and evictions are info in the chart but must still be posted.
+route alertname=KubeNodePressure severity=info                  discord-warning
+route alertname=KubeNodeEviction severity=info                  discord-critical
+route alertname=ContainerOOMKilled severity=warning             discord-warning
+route alertname=ContainerMemoryNearLimit severity=warning       discord-warning
 # An alert with no severity label must still reach someone.
 route alertname=SomethingUnlabelled                             discord-warning
 

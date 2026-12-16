@@ -1,0 +1,73 @@
+# promtool unit tests for container-memory-prometheusrule.yaml.
+# Run through ./scripts/test-prometheus-rules.sh, which extracts the rule group
+# from the PrometheusRule manifest and rewrites ../manifests/ to point at it.
+rule_files:
+  - ../manifests/container-memory-prometheusrule.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # One OOM kill at minute 10: fires once, then resolves once the restart has
+  # left the 10m window. A container whose last kill was long ago (the reason
+  # stays set) stays quiet.
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_container_status_last_terminated_reason{job="kube-state-metrics", namespace="argocd", pod="argocd-application-controller-0", container="application-controller", reason="OOMKilled"}'
+        values: '_x10 1x30'
+      - series: 'kube_pod_container_status_restarts_total{job="kube-state-metrics", namespace="argocd", pod="argocd-application-controller-0", container="application-controller"}'
+        values: '0x10 1x30'
+      - series: 'kube_pod_container_status_last_terminated_reason{job="kube-state-metrics", namespace="trakrf-prod", pod="backend-0", container="backend", reason="OOMKilled"}'
+        values: '1x40'
+      - series: 'kube_pod_container_status_restarts_total{job="kube-state-metrics", namespace="trakrf-prod", pod="backend-0", container="backend"}'
+        values: '3x40'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: ContainerOOMKilled
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: ContainerOOMKilled
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: argocd
+              pod: argocd-application-controller-0
+              container: application-controller
+            exp_annotations:
+              summary: "Container application-controller in argocd was killed for running out of memory"
+              description: "argocd-application-controller-0 went over its memory limit and was restarted. Check its memory use in Grafana, then raise the limit or fix the leak."
+      - eval_time: 25m
+        alertname: ContainerOOMKilled
+        exp_alerts: []
+
+  # RSS at 95% of the limit fires after 15m; 50% never does; a container with
+  # no limit is skipped however much it uses.
+  - interval: 1m
+    input_series:
+      - series: 'container_memory_rss{job="kubelet", metrics_path="/metrics/cadvisor", namespace="monitoring", pod="grafana-0", container="grafana", id="/kubepods/a"}'
+        values: '973078528x30'   # 928 MiB
+      - series: 'kube_pod_container_resource_limits{job="kube-state-metrics", resource="memory", unit="byte", namespace="monitoring", pod="grafana-0", container="grafana"}'
+        values: '1073741824x30'  # 1 GiB
+      - series: 'container_memory_rss{job="kubelet", metrics_path="/metrics/cadvisor", namespace="monitoring", pod="prom-0", container="prometheus", id="/kubepods/b"}'
+        values: '536870912x30'
+      - series: 'kube_pod_container_resource_limits{job="kube-state-metrics", resource="memory", unit="byte", namespace="monitoring", pod="prom-0", container="prometheus"}'
+        values: '1073741824x30'
+      - series: 'container_memory_rss{job="kubelet", metrics_path="/metrics/cadvisor", namespace="trakrf-preview", pod="trakrf-db-preview-1", container="postgres", id="/kubepods/c"}'
+        values: '6000000000x30'
+      # The pod-level cgroup has container="" and must not be matched.
+      - series: 'container_memory_rss{job="kubelet", metrics_path="/metrics/cadvisor", namespace="monitoring", pod="grafana-0", container="", id="/kubepods/a-pod"}'
+        values: '1073741824x30'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: ContainerMemoryNearLimit
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: ContainerMemoryNearLimit
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: monitoring
+              pod: grafana-0
+              container: grafana
+            exp_annotations:
+              summary: "Container grafana in monitoring is close to its memory limit"
+              description: "grafana-0 has used 90.62% of its memory limit for 15 minutes. If it goes over, it will be killed. Raise the limit or find out what is growing."
