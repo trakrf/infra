@@ -73,6 +73,9 @@ run ./scripts/test-backend-ingress.sh
 # --- alertmanager routing (job: alertmanager-config) ---
 run ./scripts/test-alertmanager-config.sh
 
+# --- prometheus rules (job: prometheus-rules) ---
+run ./scripts/test-prometheus-rules.sh
+
 # --- helm-mosquitto (job: helm-mosquitto, GKE-only) ---
 run helm lint helm/trakrf-mosquitto -f helm/trakrf-mosquitto/values.yaml -f helm/trakrf-mosquitto/values-gke.yaml
 run helm template helm/trakrf-mosquitto -f helm/trakrf-mosquitto/values.yaml -f helm/trakrf-mosquitto/values-gke.yaml \

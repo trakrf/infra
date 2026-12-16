@@ -144,6 +144,23 @@ jobs:
           python3 -c 'import yaml' || sudo apt-get install -y python3-yaml
       - run: ./scripts/test-alertmanager-config.sh
 
+  prometheus-rules:
+    # helm/monitoring/manifests/ is applied with kubectl, never rendered by the
+    # helm matrix. The operator drops a rule it rejects without a visible error,
+    # so check the expressions here and run their unit tests.
+    name: prometheus rules check and test
+    runs-on: ubuntu-latest
+    env:
+      PROMTOOL_VERSION: 3.11.2  # matches the Prometheus image kube-prometheus-stack 83.4.1 ships
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install promtool
+        run: |
+          curl -sSfL "https://github.com/prometheus/prometheus/releases/download/v${PROMTOOL_VERSION}/prometheus-${PROMTOOL_VERSION}.linux-amd64.tar.gz" \
+            | sudo tar xz -C /usr/local/bin --strip-components=1 "prometheus-${PROMTOOL_VERSION}.linux-amd64/promtool"
+          python3 -c 'import yaml' || sudo apt-get install -y python3-yaml
+      - run: ./scripts/test-prometheus-rules.sh
+
   helm:
     name: helm lint + template (${{ matrix.chart }} / ${{ matrix.cluster }})
     runs-on: ubuntu-latest
