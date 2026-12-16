@@ -20,6 +20,17 @@ spec:
       values: |
         global:
           domain: ""
+          {{- if eq .Values.cluster "gke" }}
+          # GKE auto-applies kubernetes.io/arch=arm64:NoSchedule to ARM pools.
+          # The chart applies global.tolerations to every component and to the
+          # redis-secret-init PreSync hook Job, which otherwise stays Pending
+          # and blocks every self-sync. Mirrors argocd/bootstrap/values-gke.yaml.
+          tolerations:
+            - key: kubernetes.io/arch
+              operator: Equal
+              value: arm64
+              effect: NoSchedule
+          {{- end }}
         # Server-side diff enables managedFieldsManagers in ignoreDifferences
         # (modern ArgoCD 2.10+ default). Mirrors argocd/bootstrap/values.yaml
         # so the self-managed ArgoCD doesn't revert the controller flag.
