@@ -59,6 +59,14 @@ namespaces:
 #                                index.html. Empty / "prod" / "production" → no
 #                                banner. Same main image everywhere; the banner is
 #                                purely this runtime value.
+# frontendSentryDsn            — DSN of the trakrf-frontend Sentry project →
+#                                backend FRONTEND_SENTRY_DSN, stamped into
+#                                window.__APP_CONFIG__ at serve time. Public by
+#                                design (it ships to every browser), so it lives
+#                                here. One project for both envs; events are told
+#                                apart by APP_ENV. Empty → frontend Sentry off.
+#                                The BACKEND DSN is a Secret, set by kubectl
+#                                (docs/access.md §5.1), never here.
 # jwtExpirationSeconds         — access-token TTL (seconds) → backend JWT_EXPIRATION
 #                                (TRA-843). Per-env so the short-TTL half of the
 #                                refresh design can land on preview ahead of prod.
@@ -94,6 +102,7 @@ envs:
     emailGuardEnabled: true
     imageTag: ""
     environmentLabel: preview
+    frontendSentryDsn: ""
     jwtExpirationSeconds: "900"
     # Preview detects as EnvDev → the backend logger defaults to debug, a 24/7
     # per-message ingest firehose into Cloud Logging. Pin info (TRA-974); prod
@@ -142,6 +151,7 @@ envs:
     # on prod (no env banner) since the 2026-05-30 cutover.
     imageTag: ""
     environmentLabel: ""
+    frontendSentryDsn: ""
     # TRA-843: 15-min tokens, same as preview. Safe because prod runs a ≥#416
     # image with /auth/refresh; it was held at "3600" until the cutover.
     jwtExpirationSeconds: "900"
