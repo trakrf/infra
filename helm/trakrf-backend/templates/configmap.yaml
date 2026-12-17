@@ -19,6 +19,11 @@ data:
   # (prod) render no key and keep the default fan-out.
   ORG_CREATE_NOTIFY_ADDR: {{ . | quote }}
 {{- end }}
+{{- with .Values.config.frontendSentryDsn }}
+  # Frontend Sentry DSN, injected into index.html at serve time. Emitted only
+  # when set; an env without it keeps frontend Sentry off.
+  FRONTEND_SENTRY_DSN: {{ . | quote }}
+{{- end }}
   SERVICE_NAME: {{ .Values.config.serviceName | quote }}
   BACKEND_CORS_ORIGIN: {{ .Values.config.corsOrigin | quote }}
   JWT_EXPIRATION: {{ .Values.config.jwtExpirationSeconds | quote }}
