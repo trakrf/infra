@@ -299,6 +299,14 @@ _db-secret ROLE NS PW:
 #                        It only reads $SYS on the loopback listener and has no
 #                        ACL entry, so it can do nothing on :8883. Generate it like
 #                        MOSQUITTO_PASSWORD; nobody needs to be handed it.
+#   MOSQUITTO_BACKEND_PASSWORD_PREVIEW, MOSQUITTO_BACKEND_PASSWORD_PROD
+#                        for the backend's own logins, `trakrf-backend-<env>`.
+#                        Each goes only into its own namespace, as
+#                        `trakrf-backend-mqtt-auth`, and the backend uses it once
+#                        the root chart sets mqttBackendOwnLogin for that env.
+#                        Generate each like MOSQUITTO_PASSWORD: it goes into
+#                        MQTT_URL unescaped, so the recipe refuses anything but
+#                        letters, digits and . _ ~ -
 # Idempotent. Re-running rotates the Secret; Stakater Reloader bounces both
 # env pods automatically (the trakrf-mosquitto Deployment carries the
 # `reloader.stakater.com/auto: "true"` annotation).
@@ -310,14 +318,20 @@ mosquitto-secrets:
     @test -n "${MOSQUITTO_PASSWORD:-}" || { echo "ERROR: MOSQUITTO_PASSWORD not set in .env.local"; exit 1; }
     @test -n "${MOSQUITTO_READONLY_PASSWORD:-}" || { echo "ERROR: MOSQUITTO_READONLY_PASSWORD not set in .env.local"; exit 1; }
     @test -n "${MOSQUITTO_EXPORTER_PASSWORD:-}" || { echo "ERROR: MOSQUITTO_EXPORTER_PASSWORD not set in .env.local"; exit 1; }
+    @just _url-safe MOSQUITTO_BACKEND_PASSWORD_PREVIEW
+    @just _url-safe MOSQUITTO_BACKEND_PASSWORD_PROD
+    @test "${MOSQUITTO_BACKEND_PASSWORD_PREVIEW}" != "${MOSQUITTO_BACKEND_PASSWORD_PROD}" || { echo "ERROR: the preview and prod backend broker passwords must differ"; exit 1; }
     @# Use a throwaway eclipse-mosquitto container so we don't depend on a host
     @# mosquitto_passwd binary. Builds the hashed password_file for the shared
-    @# trakrf-mqtt user plus trakrf-readonly and trakrf-exporter (no -c: append),
-    @# then folds it into a Secret alongside the literal shared and exporter creds.
+    @# trakrf-mqtt user plus trakrf-readonly, trakrf-exporter and the two backend
+    @# logins (no -c: append), then folds it into a Secret alongside the literal
+    @# shared and exporter creds.
     @PASSWD_FILE=$(docker run --rm eclipse-mosquitto:2.0.21 sh -c \
       "mosquitto_passwd -b -c /tmp/passwd '${MOSQUITTO_USER}' '${MOSQUITTO_PASSWORD}' >/dev/null; \
        mosquitto_passwd -b /tmp/passwd trakrf-readonly '${MOSQUITTO_READONLY_PASSWORD}' >/dev/null; \
        mosquitto_passwd -b /tmp/passwd trakrf-exporter '${MOSQUITTO_EXPORTER_PASSWORD}' >/dev/null; \
+       mosquitto_passwd -b /tmp/passwd trakrf-backend-preview '${MOSQUITTO_BACKEND_PASSWORD_PREVIEW}' >/dev/null; \
+       mosquitto_passwd -b /tmp/passwd trakrf-backend-prod '${MOSQUITTO_BACKEND_PASSWORD_PROD}' >/dev/null; \
        cat /tmp/passwd") && \
      kubectl create secret generic trakrf-mosquitto-auth -n trakrf-system \
        --from-literal=passwd="$PASSWD_FILE" \
@@ -329,7 +343,21 @@ mosquitto-secrets:
       reflector.v1.k8s.emberstack.com/reflection-allowed=true \
       reflector.v1.k8s.emberstack.com/reflection-auto-enabled=true \
       reflector.v1.k8s.emberstack.com/reflection-auto-namespaces=trakrf-preview,trakrf-prod
+    @just _mqtt-backend-secret preview "${MOSQUITTO_BACKEND_PASSWORD_PREVIEW}"
+    @just _mqtt-backend-secret prod    "${MOSQUITTO_BACKEND_PASSWORD_PROD}"
     @echo "Mosquitto auth Secret applied. Reflector mirrors to trakrf-{preview,prod}."
+
+# Helper: create the backend's own broker login Secret in one env's namespace.
+_mqtt-backend-secret ENV PW:
+    @kubectl create secret generic trakrf-backend-mqtt-auth -n trakrf-{{ENV}} \
+      --from-literal=username=trakrf-backend-{{ENV}} \
+      --from-literal=password="{{PW}}" \
+      --dry-run=client -o yaml | kubectl apply -f -
+
+# Helper: stop unless the variable NAME is set and can go into a URL unescaped.
+_url-safe NAME:
+    @test -n "$(printenv {{NAME}})" || { echo "ERROR: {{NAME}} not set in .env.local"; exit 1; }
+    @case "$(printenv {{NAME}})" in *[!A-Za-z0-9._~-]*) echo "ERROR: {{NAME}} has characters that break MQTT_URL; use openssl rand -hex 32"; exit 1;; esac
 
 # Install ArgoCD via Helm + install trakrf-root app-of-apps for the given cluster
 argocd-bootstrap CLUSTER:

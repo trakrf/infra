@@ -35,6 +35,13 @@ namespaces:
 #                                since 2026-10-18 (TRA-1282). GKE-only
 #                                (broker host is .gke.); harmless if ever set on a
 #                                cluster whose backend image predates TRA-900.
+# mqttBackendOwnLogin          — true: the backend logs in to the broker as
+#                                trakrf-backend-<env> instead of the login every
+#                                device shares. Turn it on only after `just
+#                                mosquitto-secrets` has created
+#                                trakrf-backend-mqtt-auth in the env's namespace:
+#                                without that Secret the backend pod cannot start.
+#                                Takes effect only on the next apply-root-app.sh.
 # emailGuardEnabled            — TRA-972: renders the RESEND_API_KEY PreSync guard
 #                                Job, which fails the sync loudly if the email key
 #                                is empty/missing in this env. preview=true; prod
@@ -91,6 +98,7 @@ envs:
     appTrakrfIdHost: app.preview.trakrf.id
     mqttIp: ""
     mqttEnabled: true
+    mqttBackendOwnLogin: false
     emailGuardEnabled: true
     imageTag: ""
     environmentLabel: preview
@@ -130,6 +138,7 @@ envs:
     # 1 replica with mqtt.host set → maxSurge:0 rollout guard, so every prod
     # rollout has a brief 502 window until $share allows >1 replica (TRA-907).
     mqttEnabled: true
+    mqttBackendOwnLogin: false
     emailGuardEnabled: true  # prod RESEND_API_KEY injected 2026-06-10, so the PreSync guard passes (TRA-972)
     # imageTag="" — prod is image-updater-tracked (TRA-351 option b): the
     # trakrf-backend-prod ImageUpdater CR pins the resolved :prod DIGEST into
