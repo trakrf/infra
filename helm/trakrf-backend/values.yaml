@@ -133,7 +133,9 @@ mqtt:
   # are connected; the subscriber also appends the pod hostname at runtime.
   clientId: trakrf-backend
   # Broker auth Secret (username/password keys). Created by `just
-  # mosquitto-secrets`, mirrored into the env namespace by Reflector.
+  # mosquitto-secrets`, mirrored into the env namespace by Reflector. This is the
+  # login every device shares; the root chart's mqttBackendOwnLogin switches an
+  # env to the backend's own, trakrf-backend-mqtt-auth.
   authSecret: trakrf-mosquitto-auth
 
 # Non-secret config (ConfigMap)

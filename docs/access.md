@@ -186,7 +186,10 @@ An admin sees both namespaces reachable; a preview operator sees
   including the read-only login's (`TRAKRF_READONLY_DB_PASSWORD_PREVIEW`,
   `TRAKRF_READONLY_DB_PASSWORD_PROD`);
   `MOSQUITTO_USER` / `MOSQUITTO_PASSWORD` (the shared broker login);
-  `MOSQUITTO_READONLY_PASSWORD` (the subscribe-only broker user); the
+  `MOSQUITTO_READONLY_PASSWORD` (the subscribe-only broker user);
+  `MOSQUITTO_EXPORTER_PASSWORD` (the broker metrics exporter's login);
+  `MOSQUITTO_BACKEND_PASSWORD_PREVIEW` and `MOSQUITTO_BACKEND_PASSWORD_PROD`
+  (the backend's own broker logins); the
   Alertmanager webhook URL; `RESEND_API_KEY`; `WIFI_PASS`;
   `NOTIFY_BLE_PASSWORD` and `MOKO_BLE_PASSWORD` (BLE tag passwords); Azure
   OIDC ids; legacy `MQTT_*` and `PG_URL_*`.
@@ -237,6 +240,7 @@ Revoking is enough; nothing needs rotating.
 | `RESEND_API_KEY` | **Yes, today** (§5.5) | Issue a new key in Resend, set it in the `trakrf-backend` Secret by `kubectl`, revoke the old key. **TODO:** add a recipe. | Backend rollout. Mail fails while the key is wrong; the PreSync email guard catches an empty key. |
 | Read-only DB passwords (`TRAKRF_READONLY_DB_PASSWORD_*`) | Preview's only | New values in `.env.local` and 1Password, then `just db-secrets`. | None on the backend; open read-only sessions must reconnect. |
 | Read-only broker password (`MOSQUITTO_READONLY_PASSWORD`) | Yes | New value in `.env.local` and 1Password, then `just mosquitto-secrets`. Leave `MOSQUITTO_PASSWORD` unchanged, or every device drops off (§5.3). | Reloader restarts the broker and the backend; devices reconnect. |
+| Backend broker passwords (`MOSQUITTO_BACKEND_PASSWORD_*`) | Preview's only | New value in `.env.local`, then `just mosquitto-secrets`. Leave `MOSQUITTO_PASSWORD` unchanged, as above. | Reloader restarts both brokers and, where the backend uses its own login, the backend; devices reconnect. |
 | Cloudflare origin certificate | **Yes, today** (§5.5) | Re-mint in `terraform/cloudflare` with `tofu apply -replace=tls_private_key.origin_ca` (from the main checkout), then `just origin-cert-secret`. **TODO:** verify. | None expected; Traefik picks up the new Secret. |
 | Alertmanager webhook | No | New webhook URL in `.env.local`, then `just alertmanager-secrets`. | None; Alertmanager re-reads the file. |
 | `JWT_SECRET` | Preview's only | New random value in the `trakrf-backend` Secret by `kubectl`; update the vault copy. | Every user is signed out. |
