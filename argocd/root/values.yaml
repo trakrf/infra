@@ -98,7 +98,9 @@ envs:
     appTrakrfIdHost: app.preview.trakrf.id
     mqttIp: ""
     mqttEnabled: true
-    mqttBackendOwnLogin: false
+    # On 2026-12-19, after `just mosquitto-secrets` created
+    # trakrf-backend-mqtt-auth here and the login was tested on this broker.
+    mqttBackendOwnLogin: true
     emailGuardEnabled: true
     imageTag: ""
     environmentLabel: preview
