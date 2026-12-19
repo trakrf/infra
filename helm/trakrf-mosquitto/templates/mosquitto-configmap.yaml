@@ -58,8 +58,14 @@ data:
   # retired in TRA-924 (browser no longer touches the broker). TRA-857 tracks
   # tighter per-user scoping. trakrf-readonly is the gcp-dev subscribe-only
   # login; `#` does not match $SYS topics, hence the second line.
+  # The backend's login reads from and sends commands to every org, so it is as
+  # broad as trakrf-mqtt. A user with no entry here can still connect, but its
+  # subscriptions and publishes are dropped without an error.
   acl: |
     user trakrf-mqtt
+    topic readwrite #
+
+    user {{ include "trakrf-mosquitto.backendUser" . }}
     topic readwrite #
 
     user trakrf-readonly

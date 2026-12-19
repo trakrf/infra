@@ -23,3 +23,13 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 app.kubernetes.io/name: {{ include "trakrf-mosquitto.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
+
+{{/*
+  The backend's own broker login for this environment: trakrf-backend-<env>,
+  from the namespace (trakrf-<env>). `just mosquitto-secrets` creates the same
+  names. Every broker has the same password file, so this is what keeps one
+  environment's backend login from doing anything on another's broker.
+*/}}
+{{- define "trakrf-mosquitto.backendUser" -}}
+trakrf-backend-{{ trimPrefix "trakrf-" .Release.Namespace }}
+{{- end -}}

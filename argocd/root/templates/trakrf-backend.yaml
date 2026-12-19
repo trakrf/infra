@@ -46,6 +46,10 @@
        chart defaults in helm/trakrf-backend/values.yaml. */ -}}
 {{- if $cfg.mqttEnabled }}
 {{- $base = printf "%smqtt:\n  host: mqtt.%s.gke.trakrf.id\n  clientId: trakrf-backend-%s-%s\n" $base $env $.Values.cluster $env }}
+{{- /* An mqtt sub-key, so it must directly follow the mqtt: block above. */ -}}
+{{- if $cfg.mqttBackendOwnLogin }}
+{{- $base = printf "%s  authSecret: trakrf-backend-mqtt-auth\n" $base }}
+{{- end }}
 {{- end }}
 {{- /* TRA-972: RESEND_API_KEY PreSync guard. Enabled per-env (preview now; prod
        only AFTER its key is injected, or the guard blocks live prod syncs). The
