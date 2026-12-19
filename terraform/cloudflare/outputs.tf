@@ -42,3 +42,10 @@ output "demo_1_tunnel_token" {
   value     = cloudflare_zero_trust_tunnel_cloudflared.demo_1.tunnel_token
   sensitive = true
 }
+
+# Cloudflare Tunnel connector token for the second demo box (trakrf-demo-2).
+# Consumed by `just tunnel-token-demo-2` → the box's TUNNEL_TOKEN.
+output "demo_2_tunnel_token" {
+  value     = cloudflare_zero_trust_tunnel_cloudflared.demo_2.tunnel_token
+  sensitive = true
+}
