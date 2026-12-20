@@ -31,6 +31,20 @@ resource "google_container_cluster" "main" {
     channel = "REGULAR"
   }
 
+  # TRA-1475: GKE only starts automatic upgrades (control plane and nodes) inside
+  # this window. Until TRA-544 adds a second DB instance on another node, a node
+  # upgrade still takes the single-instance CNPG primaries down for a few minutes,
+  # so the window is pre-dawn US Central (2-6 AM CST / 3-7 AM CDT) and Manila
+  # afternoon (4-8 PM), when someone can watch the drain. Times are UTC.
+  # GKE needs >= 48h of availability in any 32 days; this gives ~72h.
+  maintenance_policy {
+    recurring_window {
+      start_time = "2026-12-16T08:00:00Z"
+      end_time   = "2026-12-16T12:00:00Z"
+      recurrence = "FREQ=WEEKLY;BYDAY=TU,WE,TH,FR"
+    }
+  }
+
   resource_labels = local.common_labels
 }
 
