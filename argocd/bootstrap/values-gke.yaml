@@ -1,42 +1,17 @@
-# GKE overlay. ArgoCD itself needs the ARM taint toleration on every
-# deployed subcomponent so it can come up on a fresh GKE cluster before
-# any user-workload reconciliation happens. dex + notifications are
-# disabled in the base values, so we only cover the five subcomponents
-# that actually schedule pods.
+# GKE overlay. Every ArgoCD pod needs the ARM taint toleration so it can
+# come up on a fresh GKE cluster before any user-workload reconciliation
+# happens. That includes the redis-secret-init Job, a pre-install/pre-upgrade
+# hook that ArgoCD runs as PreSync on every self-sync.
+#
+# The chart applies global.tolerations to each component (and the hook Job)
+# unless that component sets its own, so one block covers them all.
+# argocd/root/templates/argocd.yaml carries the same block for gke, because
+# the self-managed ArgoCD renders from there, not from these values.
 #
 # GKE auto-applies kubernetes.io/arch=arm64:NoSchedule to ARM node pools
-# (T2A/T2D/Axion). AKS Ubuntu does not. See TRA-470 and memory
-# feedback_gke_arm_auto_taint.
+# (T2A/T2D/Axion). AKS Ubuntu does not. See memory feedback_gke_arm_auto_taint.
 
-controller:
-  tolerations:
-    - key: kubernetes.io/arch
-      operator: Equal
-      value: arm64
-      effect: NoSchedule
-
-server:
-  tolerations:
-    - key: kubernetes.io/arch
-      operator: Equal
-      value: arm64
-      effect: NoSchedule
-
-repoServer:
-  tolerations:
-    - key: kubernetes.io/arch
-      operator: Equal
-      value: arm64
-      effect: NoSchedule
-
-applicationSet:
-  tolerations:
-    - key: kubernetes.io/arch
-      operator: Equal
-      value: arm64
-      effect: NoSchedule
-
-redis:
+global:
   tolerations:
     - key: kubernetes.io/arch
       operator: Equal
