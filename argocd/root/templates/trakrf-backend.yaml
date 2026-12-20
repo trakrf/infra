@@ -46,7 +46,7 @@
 {{- /* Asset-alert notification email. A sender address turns it on; unsubscribe
        links point at the env's public app host. Also config sub-keys. */ -}}
 {{- if $cfg.notificationEmailFrom }}
-{{- $base = printf "%s  notificationEmailFrom: %q\n  notificationPublicUrl: %q\n" $base $cfg.notificationEmailFrom (printf "https://%s" $cfg.appTrakrfIdHost) }}
+{{- $base = printf "%s  notificationEmailFrom: %q\n  notificationPublicUrl: %q\n" $base $cfg.notificationEmailFrom (printf "https://%s" (required (printf "envs.%s.appTrakrfIdHost is required with notificationEmailFrom" $env) $cfg.appTrakrfIdHost)) }}
 {{- end }}
 {{- if $cfg.imageTag }}
 {{- $base = printf "%simage:\n  tag: %q\n" $base $cfg.imageTag }}
