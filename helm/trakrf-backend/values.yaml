@@ -152,6 +152,10 @@ config:
   # active superadmin. Empty = unset = default fan-out (prod's behavior). Set
   # per-env by the root chart (preview only) to silence e2e test-org churn.
   orgCreateNotifyAddr: ""
+  # Asset-alert notification email. A non-empty sender sets
+  # NOTIFICATION_EMAIL_ENABLED=true; the matching secrets are injected out-of-band.
+  notificationEmailFrom: ""
+  notificationPublicUrl: ""
   serviceName: trakrf-backend
   corsOrigin: ""
   jwtExpirationSeconds: "3600"

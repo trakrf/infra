@@ -24,6 +24,11 @@ data:
   # when set; an env without it keeps frontend Sentry off.
   FRONTEND_SENTRY_DSN: {{ . | quote }}
 {{- end }}
+{{- with .Values.config.notificationEmailFrom }}
+  NOTIFICATION_EMAIL_ENABLED: "true"
+  NOTIFICATION_EMAIL_FROM: {{ . | quote }}
+  NOTIFICATION_PUBLIC_URL: {{ required "config.notificationPublicUrl is required with notificationEmailFrom" $.Values.config.notificationPublicUrl | quote }}
+{{- end }}
   SERVICE_NAME: {{ .Values.config.serviceName | quote }}
   BACKEND_CORS_ORIGIN: {{ .Values.config.corsOrigin | quote }}
   JWT_EXPIRATION: {{ .Values.config.jwtExpirationSeconds | quote }}
