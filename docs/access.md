@@ -173,7 +173,7 @@ An admin sees both namespaces reachable; a preview operator sees
 | Team chat (Discord) | Per person | Server invite | |
 | Cloudflare | **TODO:** per-member or shared login? | | API tokens used by `tofu` are shared (§5.2). |
 | Resend | **TODO:** per-member or shared login? | | The API key is shared (§5.2). |
-| Sentry | **TODO:** per-member or shared login? | | |
+| Sentry | **Shared:** one login (free plan), org `trakrf-id` | 1Password | Held by Mike and Ed. Change the password when either leaves. Projects: `trakrf-backend`, `trakrf-frontend`; prod and preview share each, told apart by the environment tag. |
 | ArgoCD UI | **Shared:** `admin` login | `just argocd-password` | Anyone who can read `argocd` Secrets can read it. |
 | Grafana | **Shared:** `admin` login | `just grafana-password` | Anyone who can read `monitoring` Secrets can read it. |
 
@@ -194,7 +194,13 @@ An admin sees both namespaces reachable; a preview operator sees
   `NOTIFY_BLE_PASSWORD` and `MOKO_BLE_PASSWORD` (BLE tag passwords); Azure
   OIDC ids; legacy `MQTT_*` and `PG_URL_*`.
 - **In-cluster only,** set by hand with `kubectl` and carved out of ArgoCD
-  sync: `JWT_SECRET` and `RESEND_API_KEY` in the `trakrf-backend` Secret.
+  sync: `JWT_SECRET`, `RESEND_API_KEY` and `SENTRY_DSN` in the `trakrf-backend`
+  Secret. The backend DSN is under the `trakrf-backend` project's Client Keys
+  in Sentry. Set it, then restart:
+  `kubectl -n trakrf-<env> patch secret trakrf-backend --type merge -p '{"stringData":{"SENTRY_DSN":"<dsn>"}}'`
+  and `kubectl -n trakrf-<env> rollout restart deploy/trakrf-backend`. The
+  backend logs `Sentry initialized` at startup, or warns that it is disabled.
+  The frontend DSN is public and lives in `argocd/root/values.yaml`.
 - **1Password, Infrastructure vault:** `trakrf-prod app.obfuscation_key` and
   `trakrf-prod JWT_SECRET` (see [prod-cutover.md](prod-cutover.md)).
 - **Shared with every developer through 1Password:** the two read-only DB
@@ -227,7 +233,8 @@ Revoking is enough; nothing needs rotating.
 | 1Password | Remove the member. Then rotate what they could see (§5.2). |
 | Team chat | Remove from the server. |
 | Mail | Delete their line in the recipient address map. |
-| Cloudflare, Resend, Sentry | Remove the member, if per-member (§3.6). |
+| Cloudflare, Resend | Remove the member, if per-member (§3.6). |
+| Sentry | Shared login: change its password if they held it (§3.6). |
 
 ### 5.2 Shared and rotatable: rotate, then redeploy
 

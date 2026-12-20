@@ -37,6 +37,12 @@
 {{- if $cfg.orgCreateNotifyAddr }}
 {{- $base = printf "%s  orgCreateNotifyAddr: %q\n" $base $cfg.orgCreateNotifyAddr }}
 {{- end }}
+{{- /* Per-env frontend Sentry DSN → the chart's config.frontendSentryDsn →
+       FRONTEND_SENTRY_DSN. Public by design, so it is set here in values. A
+       config sub-key, so append BEFORE the top-level image: block. */ -}}
+{{- if $cfg.frontendSentryDsn }}
+{{- $base = printf "%s  frontendSentryDsn: %q\n" $base $cfg.frontendSentryDsn }}
+{{- end }}
 {{- if $cfg.imageTag }}
 {{- $base = printf "%simage:\n  tag: %q\n" $base $cfg.imageTag }}
 {{- end }}
@@ -69,7 +75,7 @@
 {{- end }}
 {{- $values := printf "%s%s" $base $ingress }}
 {{- /*
-  JWT_SECRET and RESEND_API_KEY are real, externally-set values (kubectl-managed
+  JWT_SECRET, RESEND_API_KEY and SENTRY_DSN are real, externally-set values (kubectl-managed
   in-cluster, not in git — no ESO/sealed-secret ceremony today). The chart's
   secret.yaml omits each when empty/placeholder; without this carve-out ArgoCD
   selfHeal reverts the operator-set values on sync. For JWT that trips the
@@ -81,7 +87,7 @@
   TODO durable: replace the manual secret source with External Secrets + GCP
   Secret Manager (TRA-375 follow-up); the carve-out stays correct either way.
 */ -}}
-{{- $ignore := printf "- group: \"\"\n  kind: Secret\n  name: trakrf-backend\n  namespace: trakrf-%s\n  jsonPointers:\n    - /data/JWT_SECRET\n    - /data/RESEND_API_KEY\n" $env }}
+{{- $ignore := printf "- group: \"\"\n  kind: Secret\n  name: trakrf-backend\n  namespace: trakrf-%s\n  jsonPointers:\n    - /data/JWT_SECRET\n    - /data/RESEND_API_KEY\n    - /data/SENTRY_DSN\n" $env }}
 ---
 {{- include "trakrf.application" (dict
   "name" (printf "trakrf-backend-%s" $env)

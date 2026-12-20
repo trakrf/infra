@@ -159,6 +159,12 @@ config:
   # ENVIRONMENT_LABEL at serve time and stamps window.__APP_CONFIG__ into
   # index.html (TRA-853). Empty / unset / "prod" / "production" → no banner.
   environmentLabel: ""
+  # frontendSentryDsn → FRONTEND_SENTRY_DSN. The backend stamps it into
+  # window.__APP_CONFIG__ so the SPA reports browser errors to the
+  # trakrf-frontend Sentry project; one image serves every env. A browser DSN
+  # is public by design, so it lives in values, not in the Secret. Empty =
+  # key not rendered = frontend Sentry off.
+  frontendSentryDsn: ""
 
 # Secrets. Values here land in a K8s Secret created by this chart.
 # For real deployments, override via values.secret.yaml (gitignored):
