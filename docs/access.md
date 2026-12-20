@@ -280,5 +280,4 @@ gets preview-only access.
 | `trakrf-id-origin-tls` | Yes: the origin certificate's private key, mirrored into both namespaces by `just origin-cert-secret` | **TODO:** issue a separate origin cert for preview's hostnames. |
 | `trakrf-mosquitto-auth` | Yes: the shared broker login | Accepted knowingly. Preview operators need it to provision gateways. Goes away with per-device broker credentials. |
 | `trakrf-backend` `SENTRY_DSN` | Yes | Low risk; a DSN is semi-public. Optionally give preview its own Sentry project. |
-| `trakrf-mqtt-credentials` `MQTT_URL` | Yes | **TODO:** check whether it embeds the shared broker login; if so, same as the row above. |
 | CNPG role credentials | Usernames match, passwords differ | Fine. |
