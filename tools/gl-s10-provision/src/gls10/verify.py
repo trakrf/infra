@@ -23,7 +23,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from gls10.creds import PORT, BrokerCreds
+from gls10.creds import BrokerCreds
 
 _CONNECT = re.compile(r"^(\d+): New client connected from (\S+) as (\S+) ")
 
@@ -95,7 +95,8 @@ class ReadsWatcher:
         self._c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2,
                               client_id=f"gls10-verify-{secrets.token_hex(3)}")
         self._c.username_pw_set(creds.username, creds.password)
-        self._c.tls_set(tls_version=ssl.PROTOCOL_TLSv1_2)
+        if creds.tls:
+            self._c.tls_set(tls_version=ssl.PROTOCOL_TLSv1_2)
 
         def on_connect(client, _ud, _flags, rc, _props):
             if rc.is_failure:
@@ -118,7 +119,7 @@ class ReadsWatcher:
         self._c.on_connect = on_connect
         self._c.on_subscribe = on_subscribe
         self._c.on_message = on_message
-        self._host = creds.host
+        self._host, self._port = creds.host, creds.port
 
     def watch(self, topic: str) -> None:
         """Switch to `topic`. Called before the reboot, so no reads are missed."""
@@ -135,7 +136,7 @@ class ReadsWatcher:
             return sum(1 for a in self.arrivals if a >= t)
 
     def __enter__(self) -> ReadsWatcher:
-        self._c.connect(self._host, PORT, keepalive=60)
+        self._c.connect(self._host, self._port, keepalive=60)
         self._c.loop_start()
         if not self._ready.wait(15) or self.error:
             self._c.disconnect()
@@ -157,7 +158,7 @@ def wait_for_unit(env: str, cid: str, since: int, watcher: ReadsWatcher, timeout
     """
     deadline = time.monotonic() + timeout
     if not log_check:
-        say("  broker log not checked (no cluster access): going by reads only")
+        say("  broker log not checked: going by reads only")
         while True:
             reads = watcher.reads_since(since)
             if reads or time.monotonic() >= deadline or watcher.error:
