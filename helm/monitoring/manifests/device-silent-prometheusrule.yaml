@@ -17,7 +17,7 @@ spec:
         #
         # The expression, part by part:
         # - max by (...) drops the pod label, so two backend pods in a rollout
-        #   give one alert. namespace stays, because prod and preview can hold
+        #   give one alert. namespace stays, because two environments can hold
         #   the same device_id.
         # - The join adds org_name and device_name from device_info. topk keeps
         #   one device_info series for each device, so two pods cannot make the
@@ -30,8 +30,9 @@ spec:
         # keep_firing_for holds it. The cost: a resolved message is 10m late,
         # and after a rename the alert with the old name stays for 10m.
         #
-        # Only prod pings: any other namespace is a warning, and preview is
-        # full of bench devices that come and go.
+        # Only prod pings: any other namespace is a warning. On GKE, Prometheus
+        # does not scrape trakrf-preview (values-gke.yaml), so a silent preview
+        # device gives no alert today. The warning applies if that changes.
         - alert: DeviceSilent
           expr: |-
             (

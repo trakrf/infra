@@ -40,7 +40,8 @@ tests:
             exp_annotations:
               summary: 'Device 7 "dock-gateway" (Acme) is silent'
 
-  # 2. Preview: the same device fires as a warning, which does not ping.
+  # 2. Preview: the same device fires as a warning, which does not ping. This
+  # checks the severity template only: on GKE, preview is not scraped today.
   - interval: 1m
     input_series:
       - series: 'device_silent{namespace="trakrf-preview", pod="backend-a", org_id="1", device_id="7", device_type="gl_s10"}'

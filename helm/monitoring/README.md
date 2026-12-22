@@ -62,7 +62,10 @@ promtool and runs the unit tests in `tests/`.
 `device-silent-prometheusrule.yaml` posts `DeviceSilent`, one alert for each
 reader or gateway that the backend reports as silent (`device_silent`) for 5
 minutes. It is `critical` in `trakrf-prod` and `warning` in every other
-namespace, so only prod pings, once an hour until the device returns. Check
+namespace, so only prod pings: at least once an hour, and again when another
+prod device goes silent or returns. On GKE, Prometheus does not scrape
+`trakrf-preview` (see `values-gke.yaml`), so a silent preview device gives no
+alert: only prod devices alert today. Check
 the device's power, network and broker login; a device that never connected
 and a backend that could not subscribe look the same. The alert stays for 10
 minutes after the series clears, so a backend restart does not resolve and
