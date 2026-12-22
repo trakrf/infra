@@ -1,0 +1,51 @@
+# helm/monitoring/manifests/device-silent-prometheusrule.yaml
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: trakrf-device-silent
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: trakrf
+spec:
+  groups:
+    - name: trakrf-device-silent
+      rules:
+        # A reader or gateway that the backend tracks has stopped sending. The
+        # backend sets device_silent to 1 after its own threshold (5m for a
+        # gateway, 90s for a CS463 heartbeat), so `for` is added on top of that.
+        #
+        # The expression, part by part:
+        # - max by (...) drops the pod label, so two backend pods in a rollout
+        #   give one alert. namespace stays, because prod and preview can hold
+        #   the same device_id.
+        # - The join adds org_name and device_name from device_info. topk keeps
+        #   one device_info series for each device, so two pods cannot make the
+        #   join fail.
+        # - `or` keeps a silent device that has no device_info series. It then
+        #   alerts without the names.
+        #
+        # After a backend restart the gauge is 0 for one threshold, which would
+        # resolve the alert of a dead device and fire it again at each deploy.
+        # keep_firing_for holds it. The cost: a resolved message is 10m late,
+        # and after a rename the alert with the old name stays for 10m.
+        #
+        # Only prod pings: any other namespace is a warning, and preview is
+        # full of bench devices that come and go.
+        - alert: DeviceSilent
+          expr: |-
+            (
+              (max by (namespace, org_id, device_id, device_type) (device_silent) == 1)
+              * on (namespace, device_id) group_left (org_name, device_name)
+              topk by (namespace, device_id) (1, device_info)
+            )
+            or on (namespace, device_id)
+            (max by (namespace, org_id, device_id, device_type) (device_silent) == 1)
+          for: 5m
+          keep_firing_for: 10m
+          labels:
+            severity: '{{ if eq $labels.namespace "trakrf-prod" }}critical{{ else }}warning{{ end }}'
+          annotations:
+            # One line and no description: all silent devices of a namespace
+            # arrive in one Discord message.
+            summary: 'Device {{ $labels.device_id }}{{ with $labels.device_name }} "{{ . }}"{{ end }}{{ with $labels.org_name }} ({{ . }}){{ end }} is silent'
