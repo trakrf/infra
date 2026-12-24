@@ -66,12 +66,17 @@ namespace, so only prod pings: at least once an hour, and again when another
 prod device goes silent or returns. On GKE, Prometheus does not scrape
 `trakrf-preview` (see `values-gke.yaml`), so a silent preview device gives no
 alert: only prod devices alert today. Check
-the device's power, network and broker login; a device that never connected
-and a backend that could not subscribe look the same. The alert stays for 10
-minutes after the series clears, so a backend restart does not resolve and
-re-fire it. This also means a resolved message is 10 minutes late, and if the
-backend is down for longer than 10 minutes the alerts resolve while the
-devices can still be silent. While the backend is off the broker, no device
+the device's power, network and broker login. A gateway that never connected
+and a backend that could not subscribe give the same alert. A CS463 gives no
+alert before its first heartbeat: the backend does not track it until then.
+The alert stays for 10 minutes after the series clears, so a backend restart
+does not resolve and re-fire it. This also means a resolved message is 10
+minutes late. After a restart, the backend first reports each device as not
+silent: for 5 minutes for a gateway, for 90 seconds for a CS463 (the backend
+defaults). The 10 minutes must cover the downtime plus that time. If the
+backend is down for longer than about 5 minutes (gateway) or 8 minutes
+(CS463), the alert resolves while the device can still be silent. It then
+fires again. While the backend is off the broker, no device
 goes silent. To stop the alert for a device that is not expected, set the
 scan device inactive (`is_active`); the backend then stops tracking it.
 

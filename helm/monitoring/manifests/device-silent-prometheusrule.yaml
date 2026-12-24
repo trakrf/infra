@@ -21,7 +21,8 @@ spec:
         #
         # After a backend restart the gauge is 0 for one threshold, which would
         # resolve the alert of a dead device and fire it again at each deploy.
-        # keep_firing_for holds it. The cost: a resolved message is 10m late.
+        # keep_firing_for holds it if the downtime plus that threshold is under
+        # 10m. The cost: a resolved message is 10m late.
         #
         # Only prod pings: any other namespace is a warning. On GKE, Prometheus
         # does not scrape trakrf-preview (values-gke.yaml), so a silent preview
