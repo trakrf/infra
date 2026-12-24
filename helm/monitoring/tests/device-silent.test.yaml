@@ -3,7 +3,8 @@
 # from the PrometheusRule manifest and rewrites ../manifests/ to point at it.
 #
 # The backend sets org_id, device_id and device_type (and the two names on
-# device_info). Prometheus adds namespace and pod when it scrapes.
+# device_info). Prometheus adds namespace and pod when it scrapes. The summary
+# reads the names with a query on device_info; they are not alert labels.
 rule_files:
   - ../manifests/device-silent-prometheusrule.yaml
 
@@ -35,8 +36,6 @@ tests:
               org_id: "1"
               device_id: "7"
               device_type: gl_s10
-              org_name: Acme
-              device_name: dock-gateway
             exp_annotations:
               summary: 'Device 7 "dock-gateway" (Acme) is silent'
 
@@ -58,8 +57,6 @@ tests:
               org_id: "1"
               device_id: "7"
               device_type: gl_s10
-              org_name: Acme
-              device_name: dock-gateway
             exp_annotations:
               summary: 'Device 7 "dock-gateway" (Acme) is silent'
 
@@ -87,8 +84,6 @@ tests:
               org_id: "1"
               device_id: "7"
               device_type: gl_s10
-              org_name: Acme
-              device_name: dock-gateway
             exp_annotations:
               summary: 'Device 7 "dock-gateway" (Acme) is silent'
       - eval_time: 19m
@@ -102,7 +97,7 @@ tests:
         exp_alerts: []
 
   # 4. Two backend pods report the same silent device (a rollout): one alert,
-  # with no pod label.
+  # with no pod label, and the names one time in the summary.
   - interval: 1m
     input_series:
       - series: 'device_silent{namespace="trakrf-prod", pod="backend-a", org_id="1", device_id="7", device_type="gl_s10"}'
@@ -123,8 +118,6 @@ tests:
               org_id: "1"
               device_id: "7"
               device_type: gl_s10
-              org_name: Acme
-              device_name: dock-gateway
             exp_annotations:
               summary: 'Device 7 "dock-gateway" (Acme) is silent'
 
@@ -150,8 +143,6 @@ tests:
               org_id: "1"
               device_id: "7"
               device_type: gl_s10
-              org_name: Acme
-              device_name: dock-gateway
             exp_annotations:
               summary: 'Device 7 "dock-gateway" (Acme) is silent'
           - exp_labels:
@@ -160,8 +151,6 @@ tests:
               org_id: "3"
               device_id: "7"
               device_type: csl_cs463
-              org_name: Demo
-              device_name: bench-reader
             exp_annotations:
               summary: 'Device 7 "bench-reader" (Demo) is silent'
 
@@ -182,3 +171,59 @@ tests:
               device_type: gl_s10
             exp_annotations:
               summary: 'Device 7 is silent'
+
+  # 7. A silent device is renamed at minute 10, while its alert fires. There
+  # is still one alert for the device, and its summary has the new name.
+  - interval: 1m
+    input_series:
+      - series: 'device_silent{namespace="trakrf-prod", pod="backend-a", org_id="1", device_id="7", device_type="gl_s10"}'
+        values: '1x20'
+      - series: 'device_info{namespace="trakrf-prod", pod="backend-a", org_id="1", device_id="7", device_type="gl_s10", org_name="Acme", device_name="dock-gateway"}'
+        values: '1x9 stale'
+      - series: 'device_info{namespace="trakrf-prod", pod="backend-a", org_id="1", device_id="7", device_type="gl_s10", org_name="Acme", device_name="yard-gateway"}'
+        values: '_x10 1x10'
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: DeviceSilent
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: trakrf-prod
+              org_id: "1"
+              device_id: "7"
+              device_type: gl_s10
+            exp_annotations:
+              summary: 'Device 7 "yard-gateway" (Acme) is silent'
+
+  # 8. Two silent devices in one namespace: each summary has the names of its
+  # own device.
+  - interval: 1m
+    input_series:
+      - series: 'device_silent{namespace="trakrf-prod", pod="backend-a", org_id="1", device_id="7", device_type="gl_s10"}'
+        values: '1x10'
+      - series: 'device_info{namespace="trakrf-prod", pod="backend-a", org_id="1", device_id="7", device_type="gl_s10", org_name="Acme", device_name="dock-gateway"}'
+        values: '1x10'
+      - series: 'device_silent{namespace="trakrf-prod", pod="backend-a", org_id="2", device_id="8", device_type="csl_cs463"}'
+        values: '1x10'
+      - series: 'device_info{namespace="trakrf-prod", pod="backend-a", org_id="2", device_id="8", device_type="csl_cs463", org_name="Globex", device_name="door-reader"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: DeviceSilent
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: trakrf-prod
+              org_id: "1"
+              device_id: "7"
+              device_type: gl_s10
+            exp_annotations:
+              summary: 'Device 7 "dock-gateway" (Acme) is silent'
+          - exp_labels:
+              severity: critical
+              namespace: trakrf-prod
+              org_id: "2"
+              device_id: "8"
+              device_type: csl_cs463
+            exp_annotations:
+              summary: 'Device 8 "door-reader" (Globex) is silent'
