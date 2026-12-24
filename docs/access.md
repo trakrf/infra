@@ -40,18 +40,17 @@ that equal prod's are split (§5.5), anything that can read Secrets or
 access in preview counts as write access in prod. There is no preview-only
 write role.
 
-**Partner field staff are developers, and that is intended.** It gives them
-read access to prod as well as preview: `view` in `trakrf-prod`, project-wide
-logs, and the prod read-only DB login. This was accepted when the groups were
-set up, so they can look at their customers' data while supporting
-deployments. Revisit it, with a preview-only group in git, if more partner
-staff need access.
+**Developers have read access to prod, on purpose.** `view` in
+`trakrf-prod`, project-wide logs and the prod read-only DB login are
+intended for now. Prod may be segmented later if a customer needs tighter
+access.
 
-**Provisioning needs the shared broker login.** `view` excludes Secrets, so
-field staff can't read `trakrf-mosquitto-auth`. Whoever provisions gateways
-is given the shared broker login (`MQTT_USER` / `MQTT_PASS`, see
-[gl-s10-provisioning.md](gl-s10-provisioning.md)) through 1Password, and is
-recorded in the roster. When they leave, treat it as §5.3.
+**Gateway provisioning needs no GCP access.** Partner field staff who only
+provision gateways are not in either group. They get the shared broker login
+(`MQTT_USER` / `MQTT_PASS`, see
+[gl-s10-provisioning.md](gl-s10-provisioning.md)) from its 1Password item,
+and are recorded in the roster as holding it. When one of them leaves, see
+§5.1 and §5.3.
 
 Tell new developers two things:
 
@@ -237,6 +236,7 @@ Revoking is enough; nothing needs rotating.
 | 1Password | Remove the member. Then rotate what they could see (§5.2). |
 | Team chat | Remove from the server. |
 | Mail | Delete their line in the recipient address map. |
+| Shared broker login | If they held it (roster), remove them from its 1Password item and decide on rotation per §5.3. |
 | Cloudflare | Remove the member. Then check the account's API token list (Manage Account → Account API Tokens) for any account-owned token they created, and roll or delete it. |
 | Resend | Remove the member, if per-member (§3.6). |
 | Sentry | Shared login: change its password if they held it (§3.6). |
@@ -285,6 +285,6 @@ in preview.
 | --- | --- | --- |
 | `trakrf-backend` `RESEND_API_KEY` | Yes | Planned: a separate Resend key for preview. |
 | `trakrf-id-origin-tls` | Yes: the origin certificate's private key, mirrored into both namespaces by `just origin-cert-secret` | Planned: a separate origin cert for preview's hostnames. |
-| `trakrf-mosquitto-auth` | Yes: the shared broker login | Accepted knowingly. Field staff need it to provision gateways. Goes away with per-device broker credentials. |
+| `trakrf-mosquitto-auth` | Yes: the shared broker login | Accepted knowingly. People who provision gateways get the same login from 1Password, not from this Secret (§2). Goes away with per-device broker credentials. |
 | `trakrf-backend` `SENTRY_DSN` | Yes | Low risk; a DSN is semi-public. Optionally give preview its own Sentry project. |
 | CNPG role credentials | Usernames match, passwords differ | Fine. |
