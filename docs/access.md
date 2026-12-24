@@ -30,7 +30,7 @@ preview/prod boundary is Kubernetes RBAC, not a GCP role.
 
 | Role | GCP project IAM | Kubernetes | Notes |
 | --- | --- | --- | --- |
-| **Admin** | `roles/owner`, per user | cluster-admin (implied by owner) | Sets up access for everyone else. One standing admin only. Emergency access when the admin is unavailable is a time-limited grant that a second person approves and that expires on its own, not a standing second owner. |
+| **Admin** | `roles/owner`, per user | cluster-admin (implied by owner) | Sets up access for everyone else. One standing admin only. **Planned, not built yet:** break-glass access when the admin is unavailable, as a time-limited grant that a second person approves and that expires on its own. |
 | **Infra** (group `gcp-infra@`) | `container.admin`, `compute.viewer`, `compute.networkViewer`, `dns.admin`, `storage.objectViewer`, `logging.viewer`, `monitoring.viewer`, `iam.serviceAccountViewer` | Full, through `container.admin` | Operates the cluster. No IAM-admin role: IAM changes go through a PR. |
 | **Developer** (group `gcp-dev@`) | `container.clusterViewer`, `logging.viewer`, `monitoring.viewer`, `errorreporting.viewer` | Built-in `view` in `trakrf-prod` and `trakrf-preview`, plus `pods/portforward` on the CNPG instance pods only | Read-only. Gets the shared `trakrf-readonly` DB login and the subscribe-only `trakrf-readonly` broker user. `view` excludes Secrets and `exec`. |
 
@@ -38,22 +38,36 @@ preview/prod boundary is Kubernetes RBAC, not a GCP role.
 that equal prod's are split (§5.5), anything that can read Secrets or
 `exec` into pods in `trakrf-preview` can read prod credentials, so write
 access in preview counts as write access in prod. There is no preview-only
-write role; partner staff who provision gateways are developers.
+write role.
+
+**Partner field staff are developers, and that is intended.** It gives them
+read access to prod as well as preview: `view` in `trakrf-prod`, project-wide
+logs, and the prod read-only DB login. This was accepted when the groups were
+set up, so they can look at their customers' data while supporting
+deployments. Revisit it, with a preview-only group in git, if more partner
+staff need access.
+
+**Provisioning needs the shared broker login.** `view` excludes Secrets, so
+field staff can't read `trakrf-mosquitto-auth`. Whoever provisions gateways
+is given the shared broker login (`MQTT_USER` / `MQTT_PASS`, see
+[gl-s10-provisioning.md](gl-s10-provisioning.md)) through 1Password, and is
+recorded in the roster. When they leave, treat it as §5.3.
 
 Tell new developers two things:
 
 - Some `just` ops recipes will fail for them, namely the ones that read
-  Secrets, `argocd` or other namespaces. `just ops-check` reports the
-  namespaces unreachable because its probe needs a cluster-wide read; their
-  access is fine.
+  Secrets, `exec` into pods, or touch `argocd` and other namespaces.
+  `just ops-check` should show both `trakrf-prod` and `trakrf-preview`
+  reachable. If it reports either one unreachable, their group access isn't
+  working and needs fixing.
 - **ArgoCD reverts hand edits** to the resources it manages. Changes go
   through git.
 
 ### Roster
 
 Group membership (§3.2) is the record for infra and developer access.
-Keep the list of admins, whose grants are per user, in the Infrastructure
-vault in 1Password, not in this public repo.
+Keep the list of admins (per-user grants) and of who holds the shared broker
+login in the Infrastructure vault in 1Password, not in this public repo.
 
 ## 3. Onboarding
 
@@ -137,9 +151,8 @@ just ops-check
 ```
 
 `just gcp-auth` logs in as **your own** account. Nothing shared is involved.
-An admin or infra member sees both namespaces reachable. A developer sees
-them reported unreachable (§2); `just logs prod` is the check that their
-access works.
+Everyone, developers included, should see both `trakrf-prod` and
+`trakrf-preview` reachable. "Unreachable" means their access needs fixing.
 
 ### 3.6 Other tools
 
@@ -150,7 +163,7 @@ access works.
 | Linear | Per person | Workspace member | |
 | 1Password | Per person | Vault access by role | Admins get the **Infrastructure** vault. |
 | Team chat (Discord) | Per person | Server invite | |
-| Cloudflare | Per person | Account member with a scoped role (DNS and R2, not Super Administrator), 2FA required | Each infra member creates their own API token and their own R2 token for the state bucket, so leaving is a revocation. The shared `tofu` token (§5.2) remains until everyone has their own. |
+| Cloudflare | Per person | Account member with a scoped role, not Super Administrator; 2FA required | Personal tokens must be **user-owned** API tokens (My Profile → API Tokens), not account-owned ones, so they go with the member. Not yet tested whether a scoped member can run `just cloudflare` (that root also manages rulesets, zone settings, certificates, Pages and tunnels), so **applies still use the shared `tofu` token (§5.2)**. |
 | Resend | **TODO:** per-member or shared login? | | The API key is shared (§5.2). |
 | Sentry | **Shared:** one login (free plan), org `trakrf-id` | 1Password | Held by Mike and Ed. Change the password when either leaves. Projects: `trakrf-backend`, `trakrf-frontend`; prod and preview share each, told apart by the environment tag. |
 | ArgoCD UI | **Shared:** `admin` login | `just argocd-password` | Anyone who can read `argocd` Secrets can read it. |
@@ -189,8 +202,14 @@ access works.
   `RESEND_API_KEY`, the Alertmanager webhook, and non-secret ids), saved as
   their own `.env.local`. It leaves out home-network credentials, the
   Cloudflare bootstrap token, the BLE tag passwords and the R2 state keys.
-  When an infra member leaves, rotate every shared row of §5.2 that the
-  subset contains.
+  Infra can read every cluster Secret anyway, so when an infra member
+  leaves, do all of §5.2 and decide the shared broker login per §5.3.
+- **The 1Password item is the source of truth, not anyone's local copy.**
+  `just db-secrets` and `just mosquitto-secrets` write whatever the local
+  `.env.local` holds, so running one from a stale copy brings back old
+  passwords. Every rotation updates the 1Password item first, and everyone
+  refreshes their `.env.local` from it before running a `*-secrets`
+  recipe.
 
 Moving `.env.local` into a vault and syncing Secrets from it is deferred.
 Until then, **a backup of `.env.local` in the Infrastructure vault is the
@@ -218,7 +237,7 @@ Revoking is enough; nothing needs rotating.
 | 1Password | Remove the member. Then rotate what they could see (§5.2). |
 | Team chat | Remove from the server. |
 | Mail | Delete their line in the recipient address map. |
-| Cloudflare | Remove the member; their personal API and R2 tokens go with them. |
+| Cloudflare | Remove the member. Then check the account's API token list (Manage Account → Account API Tokens) for any account-owned token they created, and roll or delete it. |
 | Resend | Remove the member, if per-member (§3.6). |
 | Sentry | Shared login: change its password if they held it (§3.6). |
 
@@ -228,7 +247,8 @@ Revoking is enough; nothing needs rotating.
 | --- | --- | --- | --- |
 | Cloudflare API tokens (`tofu`, bootstrap) | No | Roll in the Cloudflare dashboard, update `.env.local` and the vault copy. | None at runtime; only `tofu` uses them. |
 | R2 state credentials | No | `just bootstrap` outputs; update `.env.local`. **TODO:** verify. | None at runtime. |
-| cert-manager DNS-01 | No | Nothing to rotate on GKE: cert-manager uses Workload Identity on a GCP service account limited to the two Cloud DNS zones. No token is involved. | None. |
+| cert-manager DNS-01 on GKE | No | Nothing to rotate: cert-manager uses Workload Identity on a GCP service account limited to the two Cloud DNS zones. | None. |
+| Cloudflare cert-manager token (`trakrf.app` DNS write) | No | Still defined in `terraform/bootstrap` and live, though GKE doesn't use it. Roll it in the Cloudflare dashboard, or `just bootstrap` after `tofu -chdir=terraform/bootstrap apply -replace=cloudflare_api_token.cert_manager`. Drop this row once it's removed from `terraform/bootstrap` and revoked. | None on GKE. |
 | CNPG role passwords | Preview's only | New value in `.env.local`, then `just db-secrets`. CNPG reconciles the role; Reloader restarts the backend. | A backend rollout per env. Prod runs one replica, so expect a brief 502 window. |
 | `RESEND_API_KEY` | **Yes, today** (§5.5) | Issue a new key in Resend, set it in the `trakrf-backend` Secret by `kubectl`, revoke the old key. **TODO:** add a recipe. | Backend rollout. Mail fails while the key is wrong; the PreSync email guard catches an empty key. |
 | Read-only DB passwords (`TRAKRF_READONLY_DB_PASSWORD_*`) | Preview's only | New values in `.env.local` and 1Password, then `just db-secrets`. | None on the backend; open read-only sessions must reconnect. |
