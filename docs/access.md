@@ -267,5 +267,4 @@ in preview.
 | `trakrf-id-origin-tls` | Yes: the origin certificate's private key, mirrored into both namespaces by `just origin-cert-secret` | Planned: a separate origin cert for preview's hostnames. |
 | `trakrf-mosquitto-auth` | Yes: the shared broker login | Accepted knowingly. Field staff need it to provision gateways. Goes away with per-device broker credentials. |
 | `trakrf-backend` `SENTRY_DSN` | Yes | Low risk; a DSN is semi-public. Optionally give preview its own Sentry project. |
-| `trakrf-mqtt-credentials` `MQTT_URL` | Yes | Not created by anything in this repo. The backend builds its broker URL from its broker auth Secret at startup, not from this one. **TODO:** confirm nothing reads it, then delete it in both namespaces. |
 | CNPG role credentials | Usernames match, passwords differ | Fine. |
