@@ -112,7 +112,7 @@ envs:
     emailGuardEnabled: true
     imageTag: ""
     environmentLabel: preview
-    frontendSentryDsn: ""
+    frontendSentryDsn: "https://2511affc3cdfb8a4437e5a53d96541ad@o4512597216264192.ingest.us.sentry.io/4512597221244928"
     jwtExpirationSeconds: "900"
     # Preview detects as EnvDev → the backend logger defaults to debug, a 24/7
     # per-message ingest firehose into Cloud Logging. Pin info (TRA-974); prod
@@ -162,7 +162,7 @@ envs:
     # on prod (no env banner) since the 2026-05-30 cutover.
     imageTag: ""
     environmentLabel: ""
-    frontendSentryDsn: ""
+    frontendSentryDsn: ""  # set with the platform release that ships #860 (restarts the backend)
     # TRA-843: 15-min tokens, same as preview. Safe because prod runs a ≥#416
     # image with /auth/refresh; it was held at "3600" until the cutover.
     jwtExpirationSeconds: "900"
