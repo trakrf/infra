@@ -24,6 +24,9 @@ namespaces:
 # Application per env). Adding a third env (whitelabel tenant, etc.) is a
 # values addition only — no template edits.
 #
+# appEnv                       — backend APP_ENV. Empty falls back to the env's
+#                                name. Set it to prod on any env that must behave
+#                                like prod: other values turn on test-only routes.
 # dbHost                       — backend/ingester DSN host (`<service>.<ns>`).
 #                                Each env resolves to its own dedicated Cluster
 #                                in its own namespace.
@@ -55,12 +58,13 @@ namespaces:
 #                                fan-out is the intended prod behavior).
 # imageTag                     — trakrf-backend image tag override. Empty falls
 #                                back to chart default (helm/trakrf-backend/values-<cluster>.yaml).
-#                                On GKE BOTH envs are image-updater-tracked
+#                                On GKE every env is image-updater-tracked
 #                                (TRA-351 option b): preview tracks the
 #                                continuously-rebuilt `:preview`, prod tracks the
-#                                promote-gated `:prod` — each ImageUpdater CR pins
-#                                the resolved DIGEST into its Application. Leave
-#                                empty on GKE; the CRs own the live image.
+#                                promote-gated `:prod`, stage tracks `:stage` —
+#                                each ImageUpdater CR pins the resolved DIGEST into
+#                                its Application, which then overrides this. Leave
+#                                empty on GKE, except as a new env's first image.
 # environmentLabel             — frontend banner label (TRA-853). Backend reads
 #                                ENVIRONMENT_LABEL at serve time and stamps it into
 #                                index.html. Empty / "prod" / "production" → no
@@ -88,7 +92,9 @@ namespaces:
 #                                (cloudflare-allow origin lock + CF Origin CA cert,
 #                                cert.issue=false). Explicit per-env, NOT derived
 #                                from the env slug: preview=app.preview.trakrf.id
-#                                (two-label), prod=app.trakrf.id (apex product host).
+#                                (two-label), prod=app.trakrf.id (apex product host),
+#                                stage=stage.trakrf.id (one label, so the existing
+#                                edge and origin certificates cover it).
 #                                Empty/unset skips the route. TRA-856 / TRA-375.
 # nodePool                     — GKE node pool for this env's backend and broker.
 #                                Only "nonprod" exists, and it is spot: never set
@@ -185,6 +191,39 @@ envs:
       namespace: trakrf-prod
       createRetainClass: false
       externalIp: ""
+  # Release dry runs: prod's settings, its own broker and database, on the spot
+  # node. The public host is behind Cloudflare Access (terraform/cloudflare/stage.tf).
+  # GKE only: the node pool and storage class exist nowhere else.
+  stage:
+    appEnv: prod
+    dbHost: trakrf-db-stage-rw.trakrf-stage
+    ingressEnabled: true
+    appTrakrfIdHost: stage.trakrf.id
+    mqttIp: ""
+    mqttEnabled: true
+    mqttBackendOwnLogin: false
+    # No email or SMS keys here on purpose: stage will hold a copy of prod's data.
+    emailGuardEnabled: false
+    # Used only until the `:stage` image tag exists. Without it, the first sync
+    # would run the old build pinned in values-gke.yaml.
+    imageTag: v1.6.0
+    environmentLabel: stage
+    frontendSentryDsn: ""  # events are tagged by APP_ENV, so stage's would look like prod's
+    jwtExpirationSeconds: "900"
+    nodePool: nonprod
+    dbCluster:
+      enabled: true
+      fullnameOverride: trakrf-db-stage
+      namespace: trakrf-stage
+      createRetainClass: false
+      externalIp: ""
+      nodePool: nonprod
+      storageClass: hyperdisk-balanced-retain
+      cluster:
+        enablePDB: false
+        resources:
+          limits:
+            memory: 1Gi
 
 # Tofu output placeholders (populated by scripts/apply-root-app.sh at install time)
 certManagerIdentityClientId: ""

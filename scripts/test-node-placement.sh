@@ -5,6 +5,7 @@
 #   2. An env with nodePool set puts every pod there, and keeps the ARM toleration
 #      (Helm replaces lists, so an override can silently drop it).
 #   3. A database on that pool must name a storage class.
+#      Checked on a made-up env with everything on, and on stage.
 #   4. Every pool in terraform/gcp/gke.tf except primary has the taint, spot or
 #      not. Prod pods have no selector, so the taint is what keeps them off it.
 # Run: ./scripts/test-node-placement.sh   (needs helm and python3 + PyYAML)
@@ -31,7 +32,8 @@ envs:
       storageClass: %s
       cluster: {enablePDB: false, resources: {limits: {memory: 1Gi}}}
 """
-WANT = {"trakrf-backend-pooltest": 3, "trakrf-db-pooltest": 3, "trakrf-mosquitto-pooltest": 1}
+WANT = {"trakrf-backend-pooltest": 3, "trakrf-db-pooltest": 3, "trakrf-mosquitto-pooltest": 1,
+        "trakrf-backend-stage": 2, "trakrf-db-stage": 3, "trakrf-mosquitto-stage": 1}
 failed = False
 
 def check(ok, msg):
@@ -46,7 +48,8 @@ def helm(chart, values, *extra):
 
 def root(storage_class):
     return helm("argocd/root", ENV % storage_class, "--set", "cluster=gke", "--set", "cnpgBackupBucket=b",
-                "--set", "cnpgBackupsGcpServiceAccountEmail=a@example.test", "--set", "envs.prod.mqttIp=192.0.2.2")
+                "--set", "cnpgBackupsGcpServiceAccountEmail=a@example.test", "--set", "envs.prod.mqttIp=192.0.2.2",
+                "--set", "envs.stage.mqttIp=192.0.2.3")
 
 def placements(app):
     src = app["spec"]["source"]
@@ -80,6 +83,11 @@ for name, count in WANT.items():
             and {(t["key"], t["value"], t["effect"]) for t in p.get("tolerations", [])} == {
                 ("kubernetes.io/arch", "arm64", "NoSchedule"), ("workload", "nonprod", "NoSchedule")}]
     check(len(good) == len(pods) == count, f"{name}: {len(good)} of {len(pods)} pods placed on nonprod (want {count})")
+
+# Any other APP_ENV than prod's turns on test-only routes and relaxes limits.
+for name in ("trakrf-backend-prod", "trakrf-backend-stage"):
+    env = yaml.safe_load(apps[name]["spec"]["source"]["helm"]["values"])["config"]["appEnv"]
+    check(env == "prod", f"{name}: APP_ENV is prod (got {env})")
 
 db = next(d for d, _ in placements(apps["trakrf-db-pooltest"]) if d["kind"] == "Cluster")["spec"]
 check(db["storage"]["storageClass"] == "hyperdisk-balanced-retain", "database uses the env's storage class")
