@@ -23,22 +23,27 @@ the first time you do it, then replace the TODO with what actually worked.
 
 ## 2. Roles
 
-Preview and prod are namespaces in **one** GKE cluster (see
+Preview, stage and prod are namespaces in **one** GKE cluster (see
 [ops.md §1](ops.md#cluster-coordinates)). Any project-level GKE role such as
 `roles/container.developer` spans every namespace, prod included. So the
-preview/prod boundary is Kubernetes RBAC, not a GCP role.
+boundary between them is Kubernetes RBAC, not a GCP role.
 
 | Role | GCP project IAM | Kubernetes | Notes |
 | --- | --- | --- | --- |
 | **Admin** | `roles/owner`, per user | cluster-admin (implied by owner) | Sets up access for everyone else. One standing admin only. **Planned, not built yet:** break-glass access when the admin is unavailable, as a time-limited grant that a second person approves and that expires on its own. |
 | **Infra** (group `gcp-infra@`) | `container.admin`, `compute.viewer`, `compute.networkViewer`, `dns.admin`, `storage.objectViewer`, `logging.viewer`, `monitoring.viewer`, `iam.serviceAccountViewer` | Full, through `container.admin` | Operates the cluster. No IAM-admin role: IAM changes go through a PR. |
-| **Developer** (group `gcp-dev@`) | `container.clusterViewer`, `logging.viewer`, `monitoring.viewer`, `errorreporting.viewer` | Built-in `view` in `trakrf-prod` and `trakrf-preview`, plus `pods/portforward` on the CNPG instance pods only | Read-only. Gets the shared `trakrf-readonly` DB login and the subscribe-only `trakrf-readonly` broker user. `view` excludes Secrets and `exec`. |
+| **Developer** (group `gcp-dev@`) | `container.clusterViewer`, `logging.viewer`, `monitoring.viewer`, `errorreporting.viewer` | Built-in `view` in `trakrf-prod`, `trakrf-stage` and `trakrf-preview`, plus `pods/portforward` on the CNPG instance pods only | Read-only. Gets the shared `trakrf-readonly` DB login and the subscribe-only `trakrf-readonly` broker user. `view` excludes Secrets and `exec`. |
 
 **Why developers get only `view` in preview.** Until the preview Secrets
 that equal prod's are split (§5.5), anything that can read Secrets or
 `exec` into pods in `trakrf-preview` can read prod credentials, so write
 access in preview counts as write access in prod. There is no preview-only
-write role.
+write role. The same goes for stage, which holds the origin certificate and the
+shared broker login too.
+
+**The stage app is for the team only.** `https://stage.trakrf.id` is behind
+Cloudflare Access: anyone with an `@trakrf.id` address (§3.4) signs in with a PIN
+mailed to it. No grant to make, and removing the address closes it.
 
 **Developers have read access to prod, on purpose.** `view` in
 `trakrf-prod`, project-wide logs and the prod read-only DB login are
@@ -56,8 +61,8 @@ Tell new developers two things:
 
 - Some `just` ops recipes will fail for them, namely the ones that read
   Secrets, `exec` into pods, or touch `argocd` and other namespaces.
-  `just ops-check` should show both `trakrf-prod` and `trakrf-preview`
-  reachable. If it reports either one unreachable, their group access isn't
+  `just ops-check` should show `trakrf-prod`, `trakrf-stage` and
+  `trakrf-preview` reachable. If it reports any of them unreachable, their group access isn't
   working and needs fixing.
 - **ArgoCD reverts hand edits** to the resources it manages. Changes go
   through git.
@@ -138,7 +143,7 @@ individuals; a grant that isn't in git won't be revoked.
 The Workspace has a Gmail routing *recipient address map* that forwards
 `<name>@trakrf.id` to a person's real mailbox. Add a line for the new
 person. It gives them a TrakRF address for app logins and correspondence at
-no seat cost.
+no seat cost. It also lets them into stage (§2).
 
 ### 3.5 First login
 
@@ -150,7 +155,7 @@ just ops-check
 ```
 
 `just gcp-auth` logs in as **your own** account. Nothing shared is involved.
-Everyone, developers included, should see both `trakrf-prod` and
+Everyone, developers included, should see `trakrf-prod`, `trakrf-stage` and
 `trakrf-preview` reachable. "Unreachable" means their access needs fixing.
 
 ### 3.6 Other tools
@@ -175,7 +180,7 @@ Everyone, developers included, should see both `trakrf-prod` and
   recipes read it. Keys (names only): Cloudflare API and bootstrap tokens,
   account and zone ids, R2 state bucket; per-env CNPG role passwords,
   including the read-only login's (`TRAKRF_READONLY_DB_PASSWORD_PREVIEW`,
-  `TRAKRF_READONLY_DB_PASSWORD_PROD`);
+  `TRAKRF_READONLY_DB_PASSWORD_STAGE`, `TRAKRF_READONLY_DB_PASSWORD_PROD`);
   `MOSQUITTO_USER` / `MOSQUITTO_PASSWORD` (the shared broker login);
   `MOSQUITTO_READONLY_PASSWORD` (the subscribe-only broker user);
   `MOSQUITTO_EXPORTER_PASSWORD` (the broker metrics exporter's login);
@@ -235,7 +240,7 @@ Revoking is enough; nothing needs rotating.
 | Linear | Remove from the workspace. |
 | 1Password | Remove the member. Then rotate what they could see (§5.2). |
 | Team chat | Remove from the server. |
-| Mail | Delete their line in the recipient address map. |
+| Mail | Delete their line in the recipient address map. That also stops new sign-ins to stage; an open session lasts up to 24 hours, or revoke it under Access in the Cloudflare Zero Trust dashboard. |
 | Shared broker login | If they held it (roster), remove them from its 1Password item and decide on rotation per §5.3. |
 | Cloudflare | Remove the member. Then check the account's API token list (Manage Account → Account API Tokens) for any account-owned token they created, and roll or delete it. |
 | Resend | Remove the member, if per-member (§3.6). |
@@ -288,3 +293,7 @@ in preview.
 | `trakrf-mosquitto-auth` | Yes: the shared broker login | Accepted knowingly. People who provision gateways get the same login from 1Password, not from this Secret (§2). Goes away with per-device broker credentials. |
 | `trakrf-backend` `SENTRY_DSN` | Yes | Low risk; a DSN is semi-public. Optionally give preview its own Sentry project. |
 | CNPG role credentials | Usernames match, passwords differ | Fine. |
+
+`trakrf-stage` also has `trakrf-id-origin-tls` and `trakrf-mosquitto-auth`, the
+same as prod's. It has no `RESEND_API_KEY` or `SENTRY_DSN`, and its own
+`JWT_SECRET`.

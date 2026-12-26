@@ -83,7 +83,7 @@ configuration mode before installing certificates and checking publishing.
 
 To load existing secrets instead, use `uv run --env-file /path/to/.env.local
 python onboard.py ...`. Do not assume another project's MQTT login is accepted by
-preview or prod. A broker rejection stops the Wi-Fi pass before configuration is
+preview, stage or prod. A broker rejection stops the Wi-Fi pass before configuration is
 written. A subscriber login also needs read access to the org's reads topic.
 
 Records default to `$XDG_STATE_HOME/trakrf/onboarding/`, or

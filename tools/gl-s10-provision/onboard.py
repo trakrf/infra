@@ -112,9 +112,9 @@ def resolve_inputs(args):
     if not args.org:
         print('The org slug is your organization\'s short identifier, such as "example-org".')
     args.org = args.org or ask("Organization slug: ", cli.org_slug)
-    args.env = args.env or ask("Environment (preview/prod): ")
+    args.env = args.env or ask("Environment (preview/stage/prod): ")
     if args.env not in creds.ENVS:
-        raise ValueError("environment must be preview or prod")
+        raise ValueError("environment must be preview, stage or prod")
     hardware = args.stage not in ("plan", "verify")
     if hardware:
         resolve_proxy(args, evidence)

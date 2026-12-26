@@ -5,18 +5,18 @@
 
 prometheus:
   prometheusSpec:
-    # TRA-894: prod + preview share this GKE cluster and one kube-prometheus-stack.
+    # TRA-894: every env shares this GKE cluster and one kube-prometheus-stack.
     # trakrf-backend/trakrf-mosquitto emit a ServiceMonitor into every env namespace,
     # so default cluster-wide discovery would scrape the intentionally-unmonitored
-    # trakrf-preview targets. Restrict target discovery to every namespace EXCEPT
-    # trakrf-preview (exclude-list is robust against future infra namespaces).
+    # preview and stage targets. Restrict target discovery to every namespace EXCEPT
+    # those two (exclude-list is robust against future infra namespaces).
     # kubernetes.io/metadata.name is auto-set by k8s on every namespace (GA).
-    serviceMonitorNamespaceSelector: &notPreview
+    serviceMonitorNamespaceSelector: &monitored
       matchExpressions:
-        - { key: kubernetes.io/metadata.name, operator: NotIn, values: [trakrf-preview] }
-    podMonitorNamespaceSelector: *notPreview
-    probeNamespaceSelector: *notPreview
-    scrapeConfigNamespaceSelector: *notPreview
+        - { key: kubernetes.io/metadata.name, operator: NotIn, values: [trakrf-preview, trakrf-stage] }
+    podMonitorNamespaceSelector: *monitored
+    probeNamespaceSelector: *monitored
+    scrapeConfigNamespaceSelector: *monitored
     storageSpec:
       volumeClaimTemplate:
         spec:

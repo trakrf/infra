@@ -5,7 +5,7 @@
   the template has zero env-name string conditionals. Adding or removing
   a CNPG Cluster is a values change only.
 
-  Both envs run dedicated Clusters today (trakrf-db-preview in trakrf-preview,
+  Every env runs a dedicated Cluster (e.g. trakrf-db-preview in trakrf-preview,
   trakrf-db-prod in trakrf-prod). The `enabled` flag exists so future
   environments (whitelabel tenants, etc.) can be staged off until their
   bootstrap is ready, without changing template shape.

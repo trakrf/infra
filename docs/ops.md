@@ -1,4 +1,4 @@
-# Ops runbook — preview + prod
+# Ops runbook — preview, stage + prod
 
 Everything you need to inspect and operate the live TrakRF environments,
 starting from a machine that is not authenticated to anything. No Claude
@@ -100,17 +100,18 @@ Detect-only — it never authenticates and never mutates. Healthy output:
 ✅ ADC present
 ✅ kubectl context gke_trakrf-494211_us-central1-a_gke-trakrf-demo-usc1
 ✅ namespace trakrf-preview reachable
+✅ namespace trakrf-stage reachable
 ✅ namespace trakrf-prod reachable
 ```
 
 Every ❌ line prints its own fix on the same line. The namespace checks
 retry three times before failing, because of the transient connect error
-documented under Troubleshooting. Exit code is 0 only if all five pass.
+documented under Troubleshooting. Exit code is 0 only if all six pass.
 
 ## 3. Triage: something is broken
 
 Work down this list. Each step names the recipe and what a bad answer looks
-like. `<env>` is `preview` or `prod`.
+like. `<env>` is `preview`, `stage` or `prod`.
 
 1. **`just pods <env>`** — is anything not `Running` or `Completed`?
    `CrashLoopBackOff`, `ImagePullBackOff`, `Pending`, or a restart count
@@ -154,24 +155,38 @@ like. `<env>` is `preview` or `prod`.
 | Env | Namespace | CNPG cluster | ArgoCD apps |
 | --- | --- | --- | --- |
 | `preview` | `trakrf-preview` | `trakrf-db-preview` | `trakrf-backend-preview`, `trakrf-db-preview`, `trakrf-mosquitto-preview` |
+| `stage` | `trakrf-stage` | `trakrf-db-stage` | `trakrf-backend-stage`, `trakrf-db-stage`, `trakrf-mosquitto-stage` |
 | `prod` | `trakrf-prod` | `trakrf-db-prod` | `trakrf-backend-prod`, `trakrf-db-prod`, `trakrf-mosquitto-prod` |
 
 The `ENV` argument is required on every per-env recipe and is validated
-against exactly these two names — a typo fails loudly instead of resolving
+against exactly these three names — a typo fails loudly instead of resolving
 to a namespace that does not exist.
 
+**Stage** is for release dry runs. It runs prod's settings on the spot node,
+which Google can reclaim at any time, so a short outage there is normal. Its
+database is disposable. `https://stage.trakrf.id` is behind Cloudflare Access:
+sign in with your `@trakrf.id` address and the PIN mailed to it. It sends no
+email or SMS. Don't run load tests on it.
+
+It runs whatever the `:stage` image tag points at. To move the tag, with a login
+that can push to the registry:
+
+```sh
+docker buildx imagetools create --tag ghcr.io/trakrf/backend:stage ghcr.io/trakrf/backend:v1.6.0
+```
+
 **Guard rule.** Unguarded recipes (`pods`, `logs`, `rollout`, `db-status`,
-`psql`, `psql-ro`, `mqtt-logs`, `mqtt-sub`, `argo-status`) run against both
-environments with no confirmation prompt. That is not the same as
+`psql`, `psql-ro`, `mqtt-logs`, `mqtt-sub`, `argo-status`) run against every
+environment with no confirmation prompt. That is not the same as
 read-only — `psql` in particular opens a session that owns the schema and
 can write; see the note in §5. Mutating recipes (`backend-restart`,
 `set-log-level`, `psql-super`)
 prompt before touching prod: they print what they are about to do and
 require you to type `prod`. `argo-sync` prompts for every app **except**
-`*-preview` ones — that includes `*-prod` apps, but also the cluster-scoped
+`*-preview` and `*-stage` ones — that includes `*-prod` apps, but also the cluster-scoped
 apps (`traefik`, `traefik-config`, `cert-manager`, `cert-manager-config`,
 `argocd`, `argocd-image-updater`, `reflector`, `reloader`), because those
-carry production traffic for both environments even though their names
+carry production traffic for every environment even though their names
 don't end in `-prod`. All of these **fail closed** without a tty, so
 nothing scripted or piped can fall through the prompt. Set `YES=1` to skip
 the prompt deliberately:
@@ -207,7 +222,7 @@ kubectl -n trakrf-prod exec -it "$(kubectl -n trakrf-prod get pod -l cnpg.io/ins
 The primary is resolved by the `cnpg.io/instanceRole=primary` label rather
 than a fixed pod name, so it follows a failover automatically — you always
 land on whichever instance is currently primary. The database name is
-`trakrf` in both namespaces (the namespace is what separates the
+`trakrf` in every namespace (the namespace is what separates the
 environments, not the database name).
 
 **The session runs as `trakrf-migrate`, not as a superuser.** Connection auth
@@ -512,9 +527,9 @@ kubectl -n argocd patch application trakrf-backend-preview --type merge -p '{"op
 The `argocd` CLI is not installed on this box. Patching the Application's
 `operation` field is exactly what the CLI does under the hood. The recipe
 verifies the Application exists before patching, and prompts for every app
-except `*-preview` ones — that includes `*-prod` apps and the
+except `*-preview` and `*-stage` ones — that includes `*-prod` apps and the
 cluster-scoped apps (`traefik`, `cert-manager`, `argocd`, ...), which serve
-production traffic for both environments despite not being named `*-prod`.
+production traffic for every environment despite not being named `*-prod`.
 Watch the result with `just argo-status`.
 
 Note: edits under `argocd/root/templates/*` do **not** auto-sync — a sync
@@ -575,8 +590,8 @@ Not duplicated here — run `just --list` for the full set:
   `:8080` and fetch the admin password.
 - `just grafana-ui` / `just grafana-password` — Grafana on `:3000`.
 - `just prometheus-ui` — Prometheus on `:9090`. Note that the
-  `trakrf-preview` namespace is deliberately excluded from scraping, so
-  preview series are empty by design; prod is scraped.
+  `trakrf-preview` and `trakrf-stage` namespaces are deliberately excluded from
+  scraping, so their series are empty by design; prod is scraped.
 - `just db-restore-test <env>` — restore proof from the latest logical dump.
   `<env>` is required. Against prod it creates and drops a scratch database
   on the live primary, so it prompts for confirmation. See [backups.md](backups.md).
@@ -608,6 +623,7 @@ is `just gcp-auth`, not a retry:
 ❌ ADC missing               → run: just gcp-auth
 ✅ kubectl context gke_trakrf-494211_us-central1-a_gke-trakrf-demo-usc1
 ❌ namespace trakrf-preview unreachable after 3 tries → see docs/ops.md (Troubleshooting)
+❌ namespace trakrf-stage unreachable after 3 tries → see docs/ops.md (Troubleshooting)
 ❌ namespace trakrf-prod unreachable after 3 tries → see docs/ops.md (Troubleshooting)
 ```
 
@@ -621,8 +637,8 @@ first two lines green is the real transient.
 that could silently mean prod. Name the environment explicitly:
 `just psql preview`.
 
-Similarly, `ERROR: ENV must be 'preview' or 'prod', got '...'` means you
-passed something that is not one of the two environments (a namespace name,
+Similarly, `ERROR: ENV must be 'preview', 'stage' or 'prod', got '...'` means you
+passed something that is not one of the three environments (a namespace name,
 for instance — pass `prod`, not `trakrf-prod`).
 
 ### `error: You must be logged in to the server (Unauthorized)`
@@ -657,7 +673,7 @@ below this line. The usual cause is an expired gcloud login
 ### `ERROR: no ArgoCD Application named '...'`
 
 `argo-sync` validates the name before patching. Get the exact spelling from
-`just argo-status` — apps are suffixed `-preview` / `-prod`.
+`just argo-status` — apps are suffixed `-preview` / `-stage` / `-prod`.
 
 ### Recipes that need `.env.local`
 

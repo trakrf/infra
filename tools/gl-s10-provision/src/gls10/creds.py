@@ -14,7 +14,7 @@ import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-ENVS = ("preview", "prod")
+ENVS = ("preview", "stage", "prod")
 SECRET = "trakrf-mosquitto-auth"
 PORT = 8883
 

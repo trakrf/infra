@@ -9,9 +9,9 @@
 # loudly instead of resolving to a namespace that does not exist.
 require_env() {
     case "${1:-}" in
-        preview|prod) return 0 ;;
+        preview|stage|prod) return 0 ;;
         *)
-            echo "ERROR: ENV must be 'preview' or 'prod', got '${1:-<empty>}'" >&2
+            echo "ERROR: ENV must be 'preview', 'stage' or 'prod', got '${1:-<empty>}'" >&2
             return 1
             ;;
     esac
