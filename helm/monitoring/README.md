@@ -59,6 +59,27 @@ minutes (`ContainerMemoryNearLimit`; containers without a limit are skipped).
 `./scripts/test-prometheus-rules.sh` (run in CI) checks every rule with
 promtool and runs the unit tests in `tests/`.
 
+`device-silent-prometheusrule.yaml` posts `DeviceSilent`, one alert for each
+reader or gateway that the backend reports as silent (`device_silent`) for 5
+minutes. It is `critical` in `trakrf-prod` and `warning` in every other
+namespace, so only prod pings: at least once an hour, and again when another
+prod device goes silent or returns. On GKE, Prometheus does not scrape
+`trakrf-preview` (see `values-gke.yaml`), so a silent preview device gives no
+alert: only prod devices alert today. Check
+the device's power, network and broker login. A gateway that never connected
+and a backend that could not subscribe give the same alert. A CS463 gives no
+alert before its first heartbeat: the backend does not track it until then.
+The alert stays for 10 minutes after the series clears, so a backend restart
+does not resolve and re-fire it. This also means a resolved message is 10
+minutes late. After a restart, the backend first reports each device as not
+silent: for 5 minutes for a gateway, for 90 seconds for a CS463 (the backend
+defaults). The 10 minutes must cover the downtime plus that time. If the
+backend is down for longer than about 5 minutes (gateway) or 8 minutes
+(CS463), the alert resolves while the device can still be silent. It then
+fires again. While the backend is off the broker, no device
+goes silent. To stop the alert for a device that is not expected, set the
+scan device inactive (`is_active`); the backend then stops tracking it.
+
 The receivers are `slack_configs` aimed at Discord's Slack-compatible
 endpoint (the webhook URL with `/slack` appended), not `discord_configs`.
 The prometheus-operator in this chart rejects a `discord_configs` receiver

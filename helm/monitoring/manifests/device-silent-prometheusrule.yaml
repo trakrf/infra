@@ -1,0 +1,42 @@
+# helm/monitoring/manifests/device-silent-prometheusrule.yaml
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: trakrf-device-silent
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: trakrf
+spec:
+  groups:
+    - name: trakrf-device-silent
+      rules:
+        # A reader or gateway that the backend tracks has stopped sending. The
+        # backend sets device_silent to 1 after its own threshold (5m for a
+        # gateway, 90s for a CS463 heartbeat), so `for` is added on top of that.
+        #
+        # max by (...) drops the pod label, so two backend pods in a rollout
+        # give one alert. namespace stays, because two environments can hold
+        # the same device_id.
+        #
+        # After a backend restart the gauge is 0 for one threshold, which would
+        # resolve the alert of a dead device and fire it again at each deploy.
+        # keep_firing_for holds it if the downtime plus that threshold is under
+        # 10m. The cost: a resolved message is 10m late.
+        #
+        # Only prod pings: any other namespace is a warning. On GKE, Prometheus
+        # does not scrape trakrf-preview (values-gke.yaml), so a silent preview
+        # device gives no alert today. The warning applies if that changes.
+        - alert: DeviceSilent
+          expr: max by (namespace, org_id, device_id, device_type) (device_silent) == 1
+          for: 5m
+          keep_firing_for: 10m
+          labels:
+            severity: '{{ if eq $labels.namespace "trakrf-prod" }}critical{{ else }}warning{{ end }}'
+          annotations:
+            # One line and no description: all silent devices of a namespace
+            # arrive in one Discord message. The names come from a query on
+            # device_info and are not alert labels, so a rename does not make
+            # a second alert. topk keeps one series when two pods export it.
+            # A device with no device_info series alerts without the names.
+            summary: 'Device {{ $labels.device_id }}{{ range printf `topk(1, device_info{namespace="%s", device_id="%s"})` $labels.namespace $labels.device_id | query }} "{{ .Labels.device_name }}" ({{ .Labels.org_name }}){{ end }} is silent'
