@@ -40,7 +40,7 @@ webhook. Routing lives in `values.yaml` under `alertmanager.config`:
 | Alerts | Receiver | Behaviour |
 |---|---|---|
 | `Watchdog` | `null` | Fires constantly by design; never posted |
-| `KubeNodePressure` | `discord-warning` | Chart marks it `info`; posted because the node is shared by everything |
+| `KubeNodePressure` | `discord-warning` | Chart marks it `info`; posted because prod shares its node with preview and monitoring |
 | `KubeNodeEviction` | `discord-critical` | Chart marks it `info`; an eviction has already moved a pod, so it pings |
 | `severity` `info` or `none` | `null` | Advisory only; still listed in the Alertmanager UI |
 | `severity: critical` | `discord-critical` | `@here` ping, red, repeats hourly |
