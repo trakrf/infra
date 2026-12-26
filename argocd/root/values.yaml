@@ -158,7 +158,9 @@ envs:
     mqttIp: ""
     # Enabled 2026-10-18 for the first prod fixed reader (TRA-1282). Prod is
     # 1 replica with mqtt.host set → maxSurge:0 rollout guard, so every prod
-    # rollout has a brief 502 window until $share allows >1 replica (TRA-907).
+    # rollout has a brief 502 window. Keep one MQTT-connected backend: $share
+    # does not make more safe, because per-org state is in memory. See
+    # docs/adr/0001.
     mqttEnabled: true
     mqttBackendOwnLogin: false
     emailGuardEnabled: true  # prod RESEND_API_KEY injected 2026-06-10, so the PreSync guard passes (TRA-972)
