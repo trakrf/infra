@@ -101,6 +101,11 @@ output "mqtt_prod_ip" {
   value       = google_compute_address.mqtt_prod.address
 }
 
+output "mqtt_stage_ip" {
+  description = "Static IP for the stage MQTT LoadBalancer (mqtt.stage.gke.trakrf.id)"
+  value       = google_compute_address.mqtt_stage.address
+}
+
 # CNPG logical backups — consumed by:
 #   - scripts/apply-root-app.sh (passes to argocd/root chart)
 #   - justfile recipe db-restore-test (reads bucket name)

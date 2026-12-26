@@ -64,6 +64,11 @@ resource "cloudflare_api_token" "terraform_infrastructure" {
       # Cloudflare Tunnel (cloudflare/demo-tunnel.tf — edge demo, TRA-957)
       data.cloudflare_api_token_permission_groups.all.account["Cloudflare Tunnel Read"],
       data.cloudflare_api_token_permission_groups.all.account["Cloudflare Tunnel Write"],
+      # Cloudflare Access (cloudflare/stage.tf — team-only stage)
+      data.cloudflare_api_token_permission_groups.all.account["Access: Apps and Policies Read"],
+      data.cloudflare_api_token_permission_groups.all.account["Access: Apps and Policies Write"],
+      data.cloudflare_api_token_permission_groups.all.account["Access: Organizations, Identity Providers, and Groups Read"],
+      data.cloudflare_api_token_permission_groups.all.account["Access: Organizations, Identity Providers, and Groups Write"],
     ]
     resources = {
       "com.cloudflare.api.account.${var.account_id}" = "*"
