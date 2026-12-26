@@ -28,6 +28,11 @@ data:
   # Public address of the app, for links in emails.
   NOTIFICATION_PUBLIC_URL: {{ . | quote }}
 {{- end }}
+{{- with .Values.config.notificationEmailFrom }}
+{{- $_ := required "config.notificationPublicUrl is required with notificationEmailFrom" $.Values.config.notificationPublicUrl }}
+  NOTIFICATION_EMAIL_ENABLED: "true"
+  NOTIFICATION_EMAIL_FROM: {{ . | quote }}
+{{- end }}
   SERVICE_NAME: {{ .Values.config.serviceName | quote }}
   BACKEND_CORS_ORIGIN: {{ .Values.config.corsOrigin | quote }}
   JWT_EXPIRATION: {{ .Values.config.jwtExpirationSeconds | quote }}

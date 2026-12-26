@@ -49,6 +49,12 @@
 {{- if $cfg.appTrakrfIdHost }}
 {{- $base = printf "%s  notificationPublicUrl: %q\n" $base (printf "https://%s" $cfg.appTrakrfIdHost) }}
 {{- end }}
+{{- /* Asset-alert notification email. A sender address turns it on, and
+       the backend then needs appTrakrfIdHost too. Also a config sub-key. */ -}}
+{{- if $cfg.notificationEmailFrom }}
+{{- $_ := required (printf "envs.%s.appTrakrfIdHost is required with notificationEmailFrom" $env) $cfg.appTrakrfIdHost }}
+{{- $base = printf "%s  notificationEmailFrom: %q\n" $base $cfg.notificationEmailFrom }}
+{{- end }}
 {{- if $cfg.imageTag }}
 {{- $base = printf "%simage:\n  tag: %q\n" $base $cfg.imageTag }}
 {{- end }}
@@ -81,7 +87,8 @@
 {{- end }}
 {{- $values := printf "%s%s" $base $ingress }}
 {{- /*
-  JWT_SECRET, RESEND_API_KEY and SENTRY_DSN are real, externally-set values (kubectl-managed
+  JWT_SECRET, RESEND_API_KEY, SENTRY_DSN and the two notification-email secrets
+  (RESEND_WEBHOOK_SECRET, NOTIFICATION_UNSUBSCRIBE_SECRET) are real, externally-set values (kubectl-managed
   in-cluster, not in git — no ESO/sealed-secret ceremony today). The chart's
   secret.yaml omits each when empty/placeholder; without this carve-out ArgoCD
   selfHeal reverts the operator-set values on sync. For JWT that trips the
@@ -93,7 +100,7 @@
   TODO durable: replace the manual secret source with External Secrets + GCP
   Secret Manager (TRA-375 follow-up); the carve-out stays correct either way.
 */ -}}
-{{- $ignore := printf "- group: \"\"\n  kind: Secret\n  name: trakrf-backend\n  namespace: trakrf-%s\n  jsonPointers:\n    - /data/JWT_SECRET\n    - /data/RESEND_API_KEY\n    - /data/SENTRY_DSN\n" $env }}
+{{- $ignore := printf "- group: \"\"\n  kind: Secret\n  name: trakrf-backend\n  namespace: trakrf-%s\n  jsonPointers:\n    - /data/JWT_SECRET\n    - /data/RESEND_API_KEY\n    - /data/SENTRY_DSN\n    - /data/RESEND_WEBHOOK_SECRET\n    - /data/NOTIFICATION_UNSUBSCRIBE_SECRET\n" $env }}
 ---
 {{- include "trakrf.application" (dict
   "name" (printf "trakrf-backend-%s" $env)

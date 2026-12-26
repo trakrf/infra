@@ -156,6 +156,9 @@ config:
   # app (https://host, no trailing slash) used for links in emails. The root
   # chart derives it from each env's appTrakrfIdHost. Empty = key not rendered.
   notificationPublicUrl: ""
+  # Asset-alert notification email. A non-empty sender sets
+  # NOTIFICATION_EMAIL_ENABLED=true; the matching secrets are injected out-of-band.
+  notificationEmailFrom: ""
   serviceName: trakrf-backend
   corsOrigin: ""
   jwtExpirationSeconds: "3600"

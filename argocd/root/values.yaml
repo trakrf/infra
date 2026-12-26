@@ -53,6 +53,14 @@ namespaces:
 #                                address and skips the all-superadmins fan-out.
 #                                preview=one operator address; prod omits it (the
 #                                fan-out is the intended prod behavior).
+# notificationEmailFrom        — sender for asset-alert email, on a Resend-verified
+#                                domain. Set = NOTIFICATION_EMAIL_ENABLED=true, with
+#                                NOTIFICATION_PUBLIC_URL=https://<appTrakrfIdHost>.
+#                                The backend then refuses to start without
+#                                RESEND_WEBHOOK_SECRET (that env's Resend webhook
+#                                endpoint) and NOTIFICATION_UNSUBSCRIBE_SECRET in the
+#                                trakrf-backend Secret: inject both by hand first.
+#                                Unset = notification email off.
 # imageTag                     — trakrf-backend image tag override. Empty falls
 #                                back to chart default (helm/trakrf-backend/values-<cluster>.yaml).
 #                                On GKE BOTH envs are image-updater-tracked
@@ -125,6 +133,7 @@ envs:
     # superadmin. Routing all three org-lifecycle notices to one address silences
     # the churn for everyone else. Prod omits this key → default fan-out.
     orgCreateNotifyAddr: mike@kwyk.net
+    notificationEmailFrom: "TrakRF Alerts <noreply@trakrf.id>"
     dbCluster:
       enabled: true
       fullnameOverride: trakrf-db-preview
