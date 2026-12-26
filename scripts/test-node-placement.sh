@@ -5,8 +5,8 @@
 #   2. An env with nodePool set puts every pod there, and keeps the ARM toleration
 #      (Helm replaces lists, so an override can silently drop it).
 #   3. A database on that pool must name a storage class.
-#   4. Every spot pool in terraform/gcp/gke.tf has the taint. Prod pods have no
-#      selector, so the taint is what keeps them off it.
+#   4. Every pool in terraform/gcp/gke.tf except primary has the taint, spot or
+#      not. Prod pods have no selector, so the taint is what keeps them off it.
 # Run: ./scripts/test-node-placement.sh   (needs helm and python3 + PyYAML)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -87,9 +87,9 @@ check(db.get("enablePDB") is False and db.get("resources") == {"limits": {"memor
 check("dbCluster.storageClass must be set" in root('""').stderr, "nodePool without storageClass refuses to render")
 
 pools = re.findall(r'^resource "google_container_node_pool" "(\w+)" \{\n(.*?)^\}', open("terraform/gcp/gke.tf").read(), re.M | re.S)
-spot = {name: body for name, body in pools if re.search(r"^\s*(spot|preemptible)\s*=\s*true", body, re.M)}
+others = [(name, body) for name, body in pools if name != "primary"]
 TAINT = r'^\s*taint \{\s*key\s*=\s*"workload"\s*value\s*=\s*"%s"\s*effect\s*=\s*"NO_SCHEDULE"\s*\}'
-bad = [name for name, body in spot.items() if not re.search(TAINT % name, body, re.M)]
-check(spot and not bad, f"every spot pool is tainted {bad or ''}")
+bad = [name for name, body in others if not re.search(TAINT % name, body, re.M)]
+check(others and not bad, f"every pool except primary is tainted {bad or ''}")
 sys.exit(failed)
 PY
