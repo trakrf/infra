@@ -8,6 +8,9 @@ cluster:
   instances: 1
   enablePDB: true                    # false lets a node drain evict the only instance
   resources: {}
+  # Secret whose `init.sql` runs once, as superuser, when the database is created.
+  # A new env sets app.obfuscation_key there: the first migration needs it.
+  initSQLSecret: ""
   imageName: ghcr.io/clevyr/cloudnativepg-timescale:17.2-ts2.18
 
 postgresql:

@@ -165,8 +165,9 @@ to a namespace that does not exist.
 **Stage** is for release dry runs. It runs prod's settings on the spot node,
 which Google can reclaim at any time, so a short outage there is normal. Its
 database is disposable. `https://stage.trakrf.id` is behind Cloudflare Access:
-sign in with your `@trakrf.id` address and the PIN mailed to it. It sends no
-email or SMS. Don't run load tests on it.
+sign in with your `@trakrf.id` address and the PIN mailed to it. It has no email
+or SMS keys, but it does call any webhooks its database lists. Don't run load
+tests on it.
 
 It runs whatever the `:stage` image tag points at. To move the tag, with a login
 that can push to the registry:

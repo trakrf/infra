@@ -30,6 +30,12 @@ spec:
       owner: {{ .Values.roles.migrate | quote }}
       postInitTemplateSQL:
         - CREATE EXTENSION IF NOT EXISTS timescaledb
+      {{- with .Values.cluster.initSQLSecret }}
+      postInitApplicationSQLRefs:
+        secretRefs:
+          - name: {{ . | quote }}
+            key: init.sql
+      {{- end }}
 
   managed:
     roles:

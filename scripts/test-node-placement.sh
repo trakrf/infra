@@ -84,10 +84,18 @@ for name, count in WANT.items():
                 ("kubernetes.io/arch", "arm64", "NoSchedule"), ("workload", "nonprod", "NoSchedule")}]
     check(len(good) == len(pods) == count, f"{name}: {len(good)} of {len(pods)} pods placed on nonprod (want {count})")
 
-# Any other APP_ENV than prod's turns on test-only routes and relaxes limits.
+# Only prod's APP_ENV gives prod's signup, limits and logging.
 for name in ("trakrf-backend-prod", "trakrf-backend-stage"):
     env = yaml.safe_load(apps[name]["spec"]["source"]["helm"]["values"])["config"]["appEnv"]
     check(env == "prod", f"{name}: APP_ENV is prod (got {env})")
+
+# An empty database needs app.obfuscation_key before its first migration, or that
+# migration fails and leaves the ledger dirty.
+initdb = {n: next(d for d, _ in placements(apps[n]) if d["kind"] == "Cluster")["spec"]["bootstrap"]["initdb"]
+          for n in ("trakrf-db-stage", "trakrf-db-prod")}
+check(initdb["trakrf-db-stage"].get("postInitApplicationSQLRefs") == {"secretRefs": [{"name": "trakrf-db-init", "key": "init.sql"}]},
+      "trakrf-db-stage: runs the init Secret's SQL when the database is created")
+check("postInitApplicationSQLRefs" not in initdb["trakrf-db-prod"], "trakrf-db-prod: bootstrap unchanged")
 
 db = next(d for d, _ in placements(apps["trakrf-db-pooltest"]) if d["kind"] == "Cluster")["spec"]
 check(db["storage"]["storageClass"] == "hyperdisk-balanced-retain", "database uses the env's storage class")

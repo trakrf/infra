@@ -26,7 +26,8 @@ namespaces:
 #
 # appEnv                       — backend APP_ENV. Empty falls back to the env's
 #                                name. Set it to prod on any env that must behave
-#                                like prod: other values turn on test-only routes.
+#                                like prod: signup, rate limits and logging depend
+#                                on it, and some values turn on test-only routes.
 # dbHost                       — backend/ingester DSN host (`<service>.<ns>`).
 #                                Each env resolves to its own dedicated Cluster
 #                                in its own namespace.
@@ -106,7 +107,7 @@ namespaces:
 # dbCluster.storageClass       — overrides the chart's class. Required with
 #                                dbCluster.nodePool: use hyperdisk-balanced-retain.
 # dbCluster.cluster            — passed through to the chart's `cluster:` block
-#                                (resources, enablePDB).
+#                                (resources, enablePDB, initSQLSecret).
 # dbCluster.enabled            — false skips emitting the CNPG Cluster
 #                                Application entirely.
 # dbCluster.fullnameOverride   — drives CNPG Cluster name + Argo App name.
@@ -221,6 +222,7 @@ envs:
       storageClass: hyperdisk-balanced-retain
       cluster:
         enablePDB: false
+        initSQLSecret: trakrf-db-init
         resources:
           limits:
             memory: 1Gi

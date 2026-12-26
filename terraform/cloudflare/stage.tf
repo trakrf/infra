@@ -37,7 +37,8 @@ resource "cloudflare_zero_trust_access_policy" "stage_team" {
 }
 
 # Must stay proxied: a grey record would skip Access. The origin accepts only
-# Cloudflare (the cloudflare-allow middleware in argocd/root).
+# Cloudflare's addresses (cloudflare-allow in argocd/root), the same as prod. It
+# does not check the Access token itself.
 resource "cloudflare_record" "stage" {
   zone_id = cloudflare_zone.domain.id
   name    = "stage"

@@ -11,9 +11,9 @@
   there.
 
   Safety: the controller only touches Applications named by an
-  ImageUpdater CR. Both trakrf-backend-preview and trakrf-backend-prod
-  have CRs (see trakrf-backend-image-updater.yaml): preview tracks the
-  continuously-rebuilt `:preview`; prod tracks the promote-gated `:prod`
+  ImageUpdater CR. Every env's backend has one
+  (see trakrf-backend-image-updater.yaml): preview tracks the
+  continuously-rebuilt `:preview`; stage tracks `:stage`; prod tracks the promote-gated `:prod`
   digest (TRA-351 option b) — promote-prod stays the sole publish gate.
 */ -}}
 {{- if eq .Values.cluster "gke" }}

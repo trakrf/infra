@@ -43,7 +43,7 @@ shared broker login too.
 
 **The stage app is for the team only.** `https://stage.trakrf.id` is behind
 Cloudflare Access: anyone with an `@trakrf.id` address (§3.4) signs in with a PIN
-mailed to it. No grant to make, and removing the address closes it.
+mailed to it. No grant to make; §5.1 covers taking it away.
 
 **Developers have read access to prod, on purpose.** `view` in
 `trakrf-prod`, project-wide logs and the prod read-only DB login are
@@ -199,7 +199,7 @@ Everyone, developers included, should see `trakrf-prod`, `trakrf-stage` and
   The frontend DSN is public and lives in `argocd/root/values.yaml`.
 - **1Password, Infrastructure vault:** `trakrf-prod app.obfuscation_key` and
   `trakrf-prod JWT_SECRET` (see [prod-cutover.md](prod-cutover.md)).
-- **Shared with every developer through 1Password:** the two read-only DB
+- **Shared with every developer through 1Password:** the read-only DB
   passwords and the read-only broker password.
 - **Shared with infra members through 1Password:** a curated subset of
   `.env.local` (Cloudflare API token, CNPG role passwords, broker passwords,
