@@ -4,10 +4,16 @@
   gls10 info      --mac <BLE MAC>              read-only: device info + MQTT config
   gls10 provision --mac <BLE MAC> --env preview --topic-base <org-slug> [--ssid <ssid>]   (WIFI_PASS from env)
   gls10 recert    --mac <BLE MAC> --env preview --topic-base <org-slug>
+  gls10 edge      --mac <BLE MAC> --broker 192.168.8.10:1883 --topic-base <org-slug> [--ssid <ssid>] [--no-verify]
 
 A unit with a network (Ethernet) provisions in one pass. A Wi-Fi-only unit needs
 two: `provision --ssid` saves MQTT + Wi-Fi and reboots it onto Wi-Fi (exit 3);
 then put it back in pairing mode and run `recert`.
+
+`edge` points a unit at a demo box's own plaintext broker in one pass: no certs,
+login from MQTT_USER/MQTT_PASS. With --ssid the Wi-Fi is saved, not joined, so
+the unit joins it on the next boot. --no-verify writes and reads back only, for a
+box that is not reachable from here.
 
 Secrets never come from argv and are never printed: broker credentials come from
 MQTT_USER/MQTT_PASS or the cluster; Wi-Fi password from WIFI_PASS.
@@ -147,6 +153,15 @@ def _parser() -> argparse.ArgumentParser:
             sp.add_argument("--ssid", help="also join this Wi-Fi; password from env WIFI_PASS")
         if name == "plan":
             sp.add_argument("--name", help="TrakRF reader name (default: GL-S10 <MAC>)")
+    ed = sub.add_parser("edge", help="point a unit at a demo box's own plaintext broker")
+    ed.add_argument("--mac", required=True, type=p.colon_mac)
+    ed.add_argument("--scan-seconds", type=float, default=20)
+    ed.add_argument("--broker", required=True, help="HOST[:PORT], e.g. 192.168.8.10:1883")
+    ed.add_argument("--topic-base", required=True, type=org_slug)
+    ed.add_argument("--ssid", help="also save this Wi-Fi; password from env WIFI_PASS")
+    ed.add_argument("--verify-timeout", type=float, default=180)
+    ed.add_argument("--no-verify", action="store_true",
+                    help="write and read back only, for a broker not reachable from here")
     return ap
 
 
@@ -211,11 +226,14 @@ def main(argv: list[str] | None = None) -> int:
             return EXIT_USAGE
         if args.action == "info":
             return asyncio.run(_info(args, proxy, say))
+        if args.action == "edge":
+            return _edge(args, proxy, mask, say)
         return _write(args, proxy, mask, say)
     except RadioBusy as e:
         say(str(e))
         return EXIT_BUSY
-    except (Fail, DeviceNotFound, certs.CertError, verify.VerificationError, OSError) as e:
+    except (Fail, DeviceNotFound, certs.CertError, verify.VerificationError, OSError,
+            ValueError) as e:
         say(f"FAIL: {e}")
         return EXIT_FAIL
 
@@ -335,6 +353,44 @@ def _wifi_pass1(args, proxy: str, bc: creds.BrokerCreds, cid: str,
     say("  (hold Reset while powering on), then run:")
     say(f"    {next_command(args, 'recert')}")
     return EXIT_NEXT_PASS
+
+
+def _edge(args, proxy: str, mask: creds.Masker, say) -> int:
+    """One pass, no certs: plaintext broker, client id, topics, optional Wi-Fi, reboot."""
+    from contextlib import nullcontext
+
+    from gls10.ble import Session
+
+    bc = creds.edge_creds(args.broker)
+    mask.add(bc.password)
+    cid = p.client_id(args.mac)
+    reads_topic = p.topics(args.topic_base, cid)[1]
+    say(f"  broker: {bc}; reads topic: {reads_topic}")
+    if args.ssid:
+        pw = os.environ.get("WIFI_PASS")
+        if not pw:
+            say("--ssid needs the Wi-Fi password in env WIFI_PASS")
+            return EXIT_USAGE
+        mask.add(pw)
+        steps = plan.wifi_join(bc.uri, cid, args.topic_base, (args.ssid, pw))
+    else:
+        steps = plan.mqtt_only(bc.uri, cid, args.topic_base)
+    expected = plan.expected_config(bc.uri, cid, args.topic_base)
+
+    # Open the watcher first: a bad login or unreachable broker fails before any write.
+    with (nullcontext() if args.no_verify else verify.ReadsWatcher(bc, reads_topic)) as watcher:
+        with radio_lock("gls10-edge"):
+            t0 = asyncio.run(_ble(Session(proxy, args.mac, args.scan_seconds), steps,
+                                  expected, None, 0, say))
+        if watcher is None:
+            say(f"WRITTEN {cid} (not verified: --no-verify; check reads on {bc.host})")
+            return EXIT_PASS
+        say(f"== verify on {bc.host}:{bc.port} (up to {args.verify_timeout:.0f}s) ==")
+        result = verify.wait_for_unit("edge", cid, int(t0), watcher, args.verify_timeout,
+                                      say, log_check=False)
+    say(f"  matching reads:    {result.reads}")
+    say(f"{'PASS' if result.passed else 'FAIL'} {cid}")
+    return EXIT_PASS if result.passed else EXIT_FAIL
 
 
 async def _ble(sess, steps, expected, server, fetch_timeout, say, watch=None) -> float:

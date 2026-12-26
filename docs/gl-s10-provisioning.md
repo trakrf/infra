@@ -199,6 +199,30 @@ uv run --env-file /path/to/.env.local gls10 recert --mac 02:00:00:00:00:22 \
 This is the same as `recert` below: cert URL, downloads, reboot and broker
 verify. It ends in `PASS`.
 
+### Demo box: its own broker, one pass
+
+A demo box (a ThinkPad kit) runs its own plaintext Mosquitto at
+`192.168.8.10:1883` on its hotspot, with a password local to that box. `edge`
+points a unit there in one pass: broker, client id, topics and, with `--ssid`,
+the box's Wi-Fi. There are no certs to fetch. The login comes from
+`MQTT_USER`/`MQTT_PASS` only, never the cluster:
+
+```sh
+MQTT_USER=trakrf-mqtt MQTT_PASS=... WIFI_PASS=... \
+  uv run gls10 edge --mac 02:00:00:00:00:31 --broker 192.168.8.10:1883 \
+  --topic-base example-org --ssid TrakRF
+```
+
+The Wi-Fi is saved, not joined, so a unit on Ethernet keeps using Ethernet and
+joins the box's hotspot when it boots without a cable. Verify subscribes to
+the box's broker before anything is written, so a wrong password or an
+unreachable box fails without touching the unit. It then waits for reads after
+the reboot.
+
+Away from the box, `--no-verify` writes and reads back only. To verify on a
+bench LAN instead, give a host there the box's address and route
+`192.168.8.0/24` to it from the LAN router for the duration.
+
 ## Re-cert after a root change
 
 The unit pins **Let's Encrypt's Root YE**, not the intermediate that signs the

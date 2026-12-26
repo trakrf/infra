@@ -43,10 +43,17 @@
 {{- if $cfg.frontendSentryDsn }}
 {{- $base = printf "%s  frontendSentryDsn: %q\n" $base $cfg.frontendSentryDsn }}
 {{- end }}
-{{- /* Asset-alert notification email. A sender address turns it on; unsubscribe
-       links point at the env's public app host. Also config sub-keys. */ -}}
+{{- /* The env's public app address → NOTIFICATION_PUBLIC_URL, for links in
+       emails. Set in every env that has an app host, whether or not
+       notification email is on. Also a config sub-key. */ -}}
+{{- if $cfg.appTrakrfIdHost }}
+{{- $base = printf "%s  notificationPublicUrl: %q\n" $base (printf "https://%s" $cfg.appTrakrfIdHost) }}
+{{- end }}
+{{- /* Asset-alert notification email. A sender address turns it on, and
+       the backend then needs appTrakrfIdHost too. Also a config sub-key. */ -}}
 {{- if $cfg.notificationEmailFrom }}
-{{- $base = printf "%s  notificationEmailFrom: %q\n  notificationPublicUrl: %q\n" $base $cfg.notificationEmailFrom (printf "https://%s" (required (printf "envs.%s.appTrakrfIdHost is required with notificationEmailFrom" $env) $cfg.appTrakrfIdHost)) }}
+{{- $_ := required (printf "envs.%s.appTrakrfIdHost is required with notificationEmailFrom" $env) $cfg.appTrakrfIdHost }}
+{{- $base = printf "%s  notificationEmailFrom: %q\n" $base $cfg.notificationEmailFrom }}
 {{- end }}
 {{- if $cfg.imageTag }}
 {{- $base = printf "%simage:\n  tag: %q\n" $base $cfg.imageTag }}
