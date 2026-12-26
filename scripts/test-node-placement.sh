@@ -5,8 +5,8 @@
 #   2. An env with nodePool set puts every pod there, and keeps the ARM toleration
 #      (Helm replaces lists, so an override can silently drop it).
 #   3. A database on that pool must name a storage class.
-#   4. Every pool in terraform/gcp/gke.tf except primary has the taint, spot or
-#      not. Prod pods have no selector, so the taint is what keeps them off it.
+#   4. In terraform/gcp/gke.tf, nonprod has the taint, spot or not, and no untainted
+#      pool is spot. Prod pods have no selector, so the taint is what keeps them off.
 # Run: ./scripts/test-node-placement.sh   (needs helm and python3 + PyYAML)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -77,7 +77,7 @@ for name in ("trakrf-backend-prod", "trakrf-db-prod", "trakrf-mosquitto-prod"):
 for name, count in WANT.items():
     pods = list(placements(apps[name]))
     good = [d for d, p in pods if p.get("nodeSelector") == {"workload": "nonprod"}
-            and {(t["key"], t["value"], t["effect"]) for t in p.get("tolerations", [])} == {
+            and {(t.get("key"), t.get("value"), t.get("effect")) for t in p.get("tolerations", [])} == {
                 ("kubernetes.io/arch", "arm64", "NoSchedule"), ("workload", "nonprod", "NoSchedule")}]
     check(len(good) == len(pods) == count, f"{name}: {len(good)} of {len(pods)} pods placed on nonprod (want {count})")
 
@@ -86,10 +86,12 @@ check(db["storage"]["storageClass"] == "hyperdisk-balanced-retain", "database us
 check(db.get("enablePDB") is False and db.get("resources") == {"limits": {"memory": "1Gi"}}, "database takes the env's cluster settings")
 check("dbCluster.storageClass must be set" in root('""').stderr, "nodePool without storageClass refuses to render")
 
-pools = re.findall(r'^resource "google_container_node_pool" "(\w+)" \{\n(.*?)^\}', open("terraform/gcp/gke.tf").read(), re.M | re.S)
-others = [(name, body) for name, body in pools if name != "primary"]
+pools = dict(re.findall(r'^resource "google_container_node_pool" "(\w+)" \{\n(.*?)^\}', open("terraform/gcp/gke.tf").read(), re.M | re.S))
 TAINT = r'^\s*taint \{\s*key\s*=\s*"workload"\s*value\s*=\s*"%s"\s*effect\s*=\s*"NO_SCHEDULE"\s*\}'
-bad = [name for name, body in others if not re.search(TAINT % name, body, re.M)]
-check(others and not bad, f"every pool except primary is tainted {bad or ''}")
+untainted = {name: body for name, body in pools.items() if not re.search(TAINT % name, body, re.M)}
+check("nonprod" in pools and "nonprod" not in untainted, "the nonprod pool is tainted")
+# Anything but a literal false counts as spot, a variable included.
+bad = [name for name, body in untainted.items() if re.search(r"^\s*(spot|preemptible)\s*=\s*(?!false\b)\S", body, re.M)]
+check(not bad, f"no untainted pool is spot {bad or ''}")
 sys.exit(failed)
 PY
