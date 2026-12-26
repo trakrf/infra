@@ -25,7 +25,8 @@ maintenance included. Preview, stage and monitoring may go down.
 
 - **No production pod runs on spot.** Google can reclaim a spot node at any time and
   may have no capacity to replace it. The pool's taint keeps other pods off it. CI checks
-  the taint, and that production's app, database and broker do not tolerate it
+  the taint, that no untainted pool is spot, and that production's app, database and
+  broker do not tolerate the taint
   (`scripts/test-node-placement.sh`).
 - **The production database is mirrored:** a primary and a synchronous standby, one on
   each node. Writes continue if the standby is down.
