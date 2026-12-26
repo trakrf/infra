@@ -4,12 +4,14 @@
 #   1. No prod pod selects or tolerates the spot node pool.
 #   2. An env with nodePool set puts every pod there, and keeps the ARM toleration
 #      (Helm replaces lists, so an override can silently drop it).
-#   3. A database on that pool must name a storage class its nodes can attach.
+#   3. A database on that pool must name a storage class.
+#   4. Every spot pool in terraform/gcp/gke.tf has the taint. Prod pods have no
+#      selector, so the taint is what keeps them off it.
 # Run: ./scripts/test-node-placement.sh   (needs helm and python3 + PyYAML)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 exec python3 - <<'PY'
-import subprocess, sys, tempfile, yaml
+import re, subprocess, sys, tempfile, yaml
 
 ENV = """
 envs:
@@ -67,20 +69,27 @@ apps = {d["metadata"]["name"]: d for d in yaml.safe_load_all(out.stdout) if d an
 
 for name in ("trakrf-backend-prod", "trakrf-db-prod", "trakrf-mosquitto-prod"):
     pods = list(placements(apps[name]))
-    # A toleration with no key tolerates every taint.
+    # A toleration with no key, or an empty one, tolerates every taint.
     bad = [d["kind"] for d, p in pods if "workload" in p.get("nodeSelector", {})
-           or any(t.get("key") in (None, "workload") for t in p.get("tolerations", []))]
+           or any(t.get("key") in (None, "", "workload") for t in p.get("tolerations", []))]
     check(pods and not bad, f"{name}: no pod may run on the spot pool {bad or ''}")
 
 for name, count in WANT.items():
     pods = list(placements(apps[name]))
     good = [d for d, p in pods if p.get("nodeSelector") == {"workload": "nonprod"}
-            and {t["key"]: t["value"] for t in p.get("tolerations", [])} == {"kubernetes.io/arch": "arm64", "workload": "nonprod"}]
+            and {(t["key"], t["value"], t["effect"]) for t in p.get("tolerations", [])} == {
+                ("kubernetes.io/arch", "arm64", "NoSchedule"), ("workload", "nonprod", "NoSchedule")}]
     check(len(good) == len(pods) == count, f"{name}: {len(good)} of {len(pods)} pods placed on nonprod (want {count})")
 
 db = next(d for d, _ in placements(apps["trakrf-db-pooltest"]) if d["kind"] == "Cluster")["spec"]
 check(db["storage"]["storageClass"] == "hyperdisk-balanced-retain", "database uses the env's storage class")
 check(db.get("enablePDB") is False and db.get("resources") == {"limits": {"memory": "1Gi"}}, "database takes the env's cluster settings")
 check("dbCluster.storageClass must be set" in root('""').stderr, "nodePool without storageClass refuses to render")
+
+pools = re.findall(r'^resource "google_container_node_pool" "(\w+)" \{\n(.*?)^\}', open("terraform/gcp/gke.tf").read(), re.M | re.S)
+spot = {name: body for name, body in pools if re.search(r"^\s*(spot|preemptible)\s*=\s*true", body, re.M)}
+TAINT = r'^\s*taint \{\s*key\s*=\s*"workload"\s*value\s*=\s*"%s"\s*effect\s*=\s*"NO_SCHEDULE"\s*\}'
+bad = [name for name, body in spot.items() if not re.search(TAINT % name, body, re.M)]
+check(spot and not bad, f"every spot pool is tainted {bad or ''}")
 sys.exit(failed)
 PY

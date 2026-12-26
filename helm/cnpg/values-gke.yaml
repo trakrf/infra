@@ -1,5 +1,5 @@
-# GKE overrides for CNPG operator. Single-pool topology, no special
-# scheduling beyond the ARM taint toleration.
+# GKE overrides for CNPG operator. Runs on the untainted pool with
+# prod: no scheduling beyond the ARM taint toleration.
 #
 # GKE auto-applies kubernetes.io/arch=arm64:NoSchedule to ARM node pools
 # (T2A/T2D/Axion). AKS Ubuntu does not. Toleration scoped to GKE overlay
