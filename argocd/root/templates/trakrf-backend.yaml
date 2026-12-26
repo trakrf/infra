@@ -43,6 +43,12 @@
 {{- if $cfg.frontendSentryDsn }}
 {{- $base = printf "%s  frontendSentryDsn: %q\n" $base $cfg.frontendSentryDsn }}
 {{- end }}
+{{- /* The env's public app address → NOTIFICATION_PUBLIC_URL, for links in
+       emails. Set in every env that has an app host, whether or not
+       notification email is on. Also a config sub-key. */ -}}
+{{- if $cfg.appTrakrfIdHost }}
+{{- $base = printf "%s  notificationPublicUrl: %q\n" $base (printf "https://%s" $cfg.appTrakrfIdHost) }}
+{{- end }}
 {{- if $cfg.imageTag }}
 {{- $base = printf "%simage:\n  tag: %q\n" $base $cfg.imageTag }}
 {{- end }}

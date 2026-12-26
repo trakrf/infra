@@ -152,6 +152,10 @@ config:
   # active superadmin. Empty = unset = default fan-out (prod's behavior). Set
   # per-env by the root chart (preview only) to silence e2e test-org churn.
   orgCreateNotifyAddr: ""
+  # notificationPublicUrl → NOTIFICATION_PUBLIC_URL, the public address of the
+  # app (https://host, no trailing slash) used for links in emails. The root
+  # chart derives it from each env's appTrakrfIdHost. Empty = key not rendered.
+  notificationPublicUrl: ""
   serviceName: trakrf-backend
   corsOrigin: ""
   jwtExpirationSeconds: "3600"
