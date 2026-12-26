@@ -6,6 +6,8 @@ fullnameOverride: trakrf-db          # per-release override sets per-cluster nam
 
 cluster:
   instances: 1
+  enablePDB: true                    # false lets a node drain evict the only instance
+  resources: {}
   imageName: ghcr.io/clevyr/cloudnativepg-timescale:17.2-ts2.18
 
 postgresql:
@@ -41,7 +43,7 @@ devAccess:
 storage:
   size: 10Gi
   class: ""                          # REQUIRED — set in values-<cluster>.yaml
-  createRetainClass: false           # cluster-scoped SC; set true on exactly one release
+  createRetainClass: false           # cluster-scoped SCs; set true on exactly one release
 
 affinity:
   nodeSelector: {}

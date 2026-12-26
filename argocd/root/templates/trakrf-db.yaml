@@ -26,6 +26,16 @@
 {{- if $dc.storageSize }}
 {{- $values = printf "%s  size: %q\n" $values $dc.storageSize }}
 {{- end }}
+{{- with $dc.storageClass }}
+{{- $values = printf "%s  class: %q\n" $values . }}
+{{- end }}
+{{- with $dc.nodePool }}
+{{- $_ := required (printf "envs.%s.dbCluster.storageClass must be set with nodePool: N4A nodes cannot attach the default pd-ssd class" $env) $dc.storageClass }}
+{{- $values = printf "%saffinity:\n%s\n" $values (include "trakrf.nodePoolPlacement" . | indent 2) }}
+{{- end }}
+{{- with $dc.cluster }}
+{{- $values = printf "%scluster:\n%s\n" $values (toYaml . | indent 2) }}
+{{- end }}
 {{- $values = printf "%sbackups:\n  bucket: %q\n  gcpServiceAccountEmail: %q\n" $values $.Values.cnpgBackupBucket $.Values.cnpgBackupsGcpServiceAccountEmail }}
 {{- if and $dc.externalIp (eq $.Values.cluster "gke") }}
 {{- $values = printf "%sexternalPreview:\n  enabled: true\n  loadBalancerIP: %q\n  sourceRanges:\n    - %q\n" $values $dc.externalIp $.Values.breakglassSourceCidr }}
