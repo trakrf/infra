@@ -90,12 +90,23 @@ namespaces:
 #                                from the env slug: preview=app.preview.trakrf.id
 #                                (two-label), prod=app.trakrf.id (apex product host).
 #                                Empty/unset skips the route. TRA-856 / TRA-375.
+# nodePool                     — GKE node pool for this env's backend and broker.
+#                                Only "nonprod" exists, and it is spot: never set
+#                                it on prod. Empty → the untainted pool. Takes
+#                                effect only on the next apply-root-app.sh.
+# dbCluster.nodePool           — the same for its database and backup job. Separate,
+#                                because moving an existing database takes several
+#                                steps: its volume cannot follow it.
+# dbCluster.storageClass       — overrides the chart's class. Required with
+#                                dbCluster.nodePool: use hyperdisk-balanced-retain.
+# dbCluster.cluster            — passed through to the chart's `cluster:` block
+#                                (resources, enablePDB).
 # dbCluster.enabled            — false skips emitting the CNPG Cluster
 #                                Application entirely.
 # dbCluster.fullnameOverride   — drives CNPG Cluster name + Argo App name.
 # dbCluster.namespace          — where the Cluster Application installs.
 # dbCluster.createRetainClass  — true on exactly one release (creates the
-#                                cluster-scoped premium-rwo-retain SC).
+#                                cluster-scoped *-retain SCs).
 # dbCluster.externalIp         — non-empty enables the external LB Service for
 #                                external psql clients (FDW dev endpoint).
 #                                Tofu-injected on GKE for envs that have one.

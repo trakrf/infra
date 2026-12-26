@@ -155,3 +155,22 @@ ingress:
         - {{ . | quote }}
         {{- end }}
 {{- end -}}
+
+{{/*
+  trakrf.nodePoolPlacement — pins an env's pods to a tainted GKE node pool.
+  Takes the pool name (envs.<env>.nodePool). Helm replaces lists, so this
+  repeats the ARM toleration from values-gke.yaml.
+*/}}
+{{- define "trakrf.nodePoolPlacement" -}}
+nodeSelector:
+  workload: {{ . }}
+tolerations:
+  - key: kubernetes.io/arch
+    operator: Equal
+    value: arm64
+    effect: NoSchedule
+  - key: workload
+    operator: Equal
+    value: {{ . }}
+    effect: NoSchedule
+{{- end -}}

@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Renders the root chart, then each env's child charts with the values the root
+# chart hands them, and checks where the pods may run:
+#   1. No prod pod selects or tolerates the spot node pool.
+#   2. An env with nodePool set puts every pod there, and keeps the ARM toleration
+#      (Helm replaces lists, so an override can silently drop it).
+#   3. A database on that pool must name a storage class its nodes can attach.
+# Run: ./scripts/test-node-placement.sh   (needs helm and python3 + PyYAML)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+exec python3 - <<'PY'
+import subprocess, sys, tempfile, yaml
+
+ENV = """
+envs:
+  pooltest:
+    dbHost: db.example.test
+    mqttEnabled: true
+    mqttIp: 192.0.2.1
+    emailGuardEnabled: true
+    environmentLabel: pooltest
+    nodePool: nonprod
+    dbCluster:
+      enabled: true
+      fullnameOverride: trakrf-db-pooltest
+      namespace: trakrf-pooltest
+      createRetainClass: false
+      nodePool: nonprod
+      storageClass: %s
+      cluster: {enablePDB: false, resources: {limits: {memory: 1Gi}}}
+"""
+WANT = {"trakrf-backend-pooltest": 3, "trakrf-db-pooltest": 3, "trakrf-mosquitto-pooltest": 1}
+failed = False
+
+def check(ok, msg):
+    global failed
+    failed |= not ok
+    print("  ✅" if ok else "  ❌", msg)
+
+def helm(chart, values, *extra):
+    with tempfile.NamedTemporaryFile("w", suffix=".yaml") as f:
+        f.write(values); f.flush()
+        return subprocess.run(["helm", "template", "t", chart, *extra, "-f", f.name], capture_output=True, text=True)
+
+def root(storage_class):
+    return helm("argocd/root", ENV % storage_class, "--set", "cluster=gke", "--set", "cnpgBackupBucket=b",
+                "--set", "cnpgBackupsGcpServiceAccountEmail=a@example.test", "--set", "envs.prod.mqttIp=192.0.2.2")
+
+def placements(app):
+    src = app["spec"]["source"]
+    out = helm(src["path"], src["helm"]["values"], "-f", src["path"] + "/values-gke.yaml")
+    if out.returncode:
+        sys.exit(f"{app['metadata']['name']}: {out.stderr}")
+    for d in filter(None, yaml.safe_load_all(out.stdout)):
+        spec = d.get("spec", {})
+        if d["kind"] == "Cluster":
+            yield d, spec.get("affinity", {})
+        elif d["kind"] == "CronJob":
+            yield d, spec["jobTemplate"]["spec"]["template"]["spec"]
+        elif d["kind"] in ("Deployment", "Job", "StatefulSet", "DaemonSet"):
+            yield d, spec["template"]["spec"]
+
+out = root("hyperdisk-balanced-retain")
+if out.returncode:
+    sys.exit(out.stderr)
+apps = {d["metadata"]["name"]: d for d in yaml.safe_load_all(out.stdout) if d and d["kind"] == "Application"}
+
+for name in ("trakrf-backend-prod", "trakrf-db-prod", "trakrf-mosquitto-prod"):
+    pods = list(placements(apps[name]))
+    # A toleration with no key tolerates every taint.
+    bad = [d["kind"] for d, p in pods if "workload" in p.get("nodeSelector", {})
+           or any(t.get("key") in (None, "workload") for t in p.get("tolerations", []))]
+    check(pods and not bad, f"{name}: no pod may run on the spot pool {bad or ''}")
+
+for name, count in WANT.items():
+    pods = list(placements(apps[name]))
+    good = [d for d, p in pods if p.get("nodeSelector") == {"workload": "nonprod"}
+            and {t["key"]: t["value"] for t in p.get("tolerations", [])} == {"kubernetes.io/arch": "arm64", "workload": "nonprod"}]
+    check(len(good) == len(pods) == count, f"{name}: {len(good)} of {len(pods)} pods placed on nonprod (want {count})")
+
+db = next(d for d, _ in placements(apps["trakrf-db-pooltest"]) if d["kind"] == "Cluster")["spec"]
+check(db["storage"]["storageClass"] == "hyperdisk-balanced-retain", "database uses the env's storage class")
+check(db.get("enablePDB") is False and db.get("resources") == {"limits": {"memory": "1Gi"}}, "database takes the env's cluster settings")
+check("dbCluster.storageClass must be set" in root('""').stderr, "nodePool without storageClass refuses to render")
+sys.exit(failed)
+PY
