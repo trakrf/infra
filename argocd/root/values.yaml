@@ -90,6 +90,9 @@ namespaces:
 #                                from the env slug: preview=app.preview.trakrf.id
 #                                (two-label), prod=app.trakrf.id (apex product host).
 #                                Empty/unset skips the route. TRA-856 / TRA-375.
+#                                Also sets the backend's NOTIFICATION_PUBLIC_URL to
+#                                https://<this host>. Takes effect only on the next
+#                                apply-root-app.sh.
 # nodePool                     — GKE node pool for this env's backend and broker.
 #                                Only "nonprod" exists, and it is spot: never set
 #                                it on prod. Empty → the untainted pool. Takes
