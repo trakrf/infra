@@ -21,8 +21,9 @@ spec:
   # to one pod at a time (no overlap) WITHOUT a strategy-type flip: type:Recreate
   # under ArgoCD server-side-diff wedges sync on the live deploy's leftover
   # rollingUpdate block (see feedback_argocd_recreate_strategy_ssa_conflict).
-  # MQTT-off envs inherit the chart default surge. $share is the durable fix for
-  # both this and steady-state multi-replica.
+  # MQTT-off envs inherit the chart default surge. Keep one MQTT-connected
+  # backend: $share does not make more safe, because per-org state is in memory.
+  # See docs/adr/0001.
   strategy:
     type: RollingUpdate
     rollingUpdate:

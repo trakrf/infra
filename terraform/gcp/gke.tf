@@ -1,4 +1,5 @@
-# GKE cluster — single on-demand primary node runs everything (DB + app + platform).
+# GKE cluster — one on-demand node for prod and the platform, plus one spot node for
+# non-prod.
 # Standard (not Autopilot) because CNPG/kube-prom/Traefik need privileged pods and
 # non-GKE DaemonSets that Autopilot blocks. Zonal for $0 control plane.
 resource "google_container_cluster" "main" {
@@ -48,9 +49,8 @@ resource "google_container_cluster" "main" {
   resource_labels = local.common_labels
 }
 
-# Primary node pool — on-demand ARM, single zone. Single pool; DB + app + platform
-# co-located (same topology as the AKS demo primary). CNPG node pinning and spot
-# burst are deferred (TRA-364-class work for a later phase).
+# Primary node pool — on-demand ARM, single zone. Runs every pod that has not opted
+# in to the nonprod pool below: prod, preview, monitoring and the platform.
 resource "google_container_node_pool" "primary" {
   name     = "primary"
   cluster  = google_container_cluster.main.name
@@ -70,5 +70,42 @@ resource "google_container_node_pool" "primary" {
     }
 
     labels = local.common_labels
+  }
+}
+
+# Non-prod node pool: one spot ARM node, tainted so only pods that opt in land
+# here. Never run prod on it: Google can reclaim the node at any time and may
+# have no capacity to replace it. If spot runs out for long, set spot = false.
+# N4A attaches only Hyperdisk; the T2A primary pool attaches only Persistent
+# Disk. No volume can move between them.
+#
+# Zone b had the longest estimated spot uptime when chosen (2026-12-26). Volumes
+# are zonal, so once pods have disks here, changing the zone means rebuilding them.
+resource "google_container_node_pool" "nonprod" {
+  name     = "nonprod"
+  cluster  = google_container_cluster.main.name
+  location = var.zone # the zonal cluster's own location, not the nodes'
+
+  node_locations = ["us-central1-b"]
+  node_count     = 1
+
+  node_config {
+    machine_type = "n4a-standard-4"
+    spot         = true
+    image_type   = "COS_CONTAINERD"
+    disk_type    = "hyperdisk-balanced"
+    disk_size_gb = 50
+
+    workload_metadata_config {
+      mode = "GKE_METADATA"
+    }
+
+    labels = merge(local.common_labels, { workload = "nonprod" })
+
+    taint {
+      key    = "workload"
+      value  = "nonprod"
+      effect = "NO_SCHEDULE"
+    }
   }
 }

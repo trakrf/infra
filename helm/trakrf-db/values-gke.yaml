@@ -1,7 +1,7 @@
-# GKE topology: single t2a-standard-4 on-demand primary node runs everything
-# (DB + app + platform). No separate DB pool, no nodeSelector — the scheduler
-# picks the only available node. Storage: premium-rwo (pd-ssd) for IOPS
-# headroom over the standard-rwo (pd-balanced) default.
+# GKE topology: databases run on the untainted t2a-standard-4 pool unless the env
+# sets dbCluster.nodePool in argocd/root. Storage: premium-rwo (pd-ssd) for IOPS
+# headroom over the standard-rwo (pd-balanced) default. T2A only: a database on
+# the N4A spot pool needs hyperdisk-balanced-retain.
 
 storage:
   class: premium-rwo-retain

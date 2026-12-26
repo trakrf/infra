@@ -15,7 +15,7 @@ graph LR
   RDR[Fixed RFID Readers] -->|MQTT / TLS| MQTT[Mosquitto Broker]
   MQTT --> API[Go Backend API<br/>+ in-process MQTT subscriber]
   API --> DB[(CNPG<br/>TimescaleDB)]
-  API --> WEB[app.trakrf.id<br/>Cloudflare Pages]
+  API --> WEB[app.trakrf.id<br/>served by the backend]
 
   subgraph Observability
     PROM[Prometheus]
@@ -151,9 +151,9 @@ Dashboards ship with the monitoring stack. Screenshots from the live cluster:
 What's demo-grade today vs. what production would need:
 
 - **Ingress / TLS** — ✅ Traefik v3 + cert-manager with DNS-01 wildcard, federated to a per-cloud workload identity (Azure UAI on AKS, GSA on GKE). No static credentials in the cluster.
-- **High availability** — Single-zone node pool to keep demo cost down. Production wants ≥2 zones, multi-AZ CNPG, and a PDB on each workload. CNPG node pinning pattern (dedicated node group, taint+label) is in place on the EKS lineage and ready to port.
-- **Autoscaling** — No HPAs yet. The backend (API + MQTT subscriber) is CPU-bound under load; add HPAs before any real traffic. Note the MQTT subscriber pins the backend to a single replica until `$share` shared-subscriptions land, so horizontal scale-out there is gated on that work.
-- **Backup / DR** — CNPG supports `barmanObjectStore` to object storage; not configured. Production needs continuous WAL archival plus scheduled base backups, and a documented restore drill.
+- **High availability** — Production is not highly available yet: it runs on one node, with a single-instance database. The plan is two on-demand nodes in two zones with a mirrored database, and everything else on one spot node: [ADR 0001](docs/adr/0001-prod-mirrored-on-demand-everything-else-on-one-spot-node.md).
+- **Autoscaling** — No HPAs. Keep one MQTT-connected backend (API + MQTT subscriber): it holds each organization's alarm, crossing and arbitration state in memory, so a second one could store scans twice and fire alarms twice. MQTT shared subscriptions (`$share`) do not make more safe.
+- **Backup / DR** — ✅ On GKE, each database archives its WAL continuously and takes a daily base backup to object storage, plus a daily `pg_dump`. Restores are tested with `just db-restore-test` and `just db-restore-pitr-test`. The backups are in the cluster's own region, so a regional loss is not covered. See [docs/backups.md](docs/backups.md).
 - **Secrets management** — Kubernetes `Secret`s today. Planned: External Secrets Operator against the cloud's native KMS-backed store (AWS Secrets Manager / Azure Key Vault / GCP Secret Manager) so the per-cluster overlay handles it.
 - **Authentication** — No user auth on Grafana/ArgoCD beyond the built-in admins. Planned: Kanidm as IdP with OIDC into both.
 - **Network policy** — None yet. Production wants default-deny plus explicit allow between namespaces.
@@ -163,16 +163,16 @@ What's demo-grade today vs. what production would need:
 
 Cluster economics differ enough across the three clouds that we picked the cheapest demo footprint on each, then ran only one at a time once the patterns were validated:
 
-- **GKE (active)** — single ARM (T2A) node, zonal cluster, Cloud NAT minimized, Artifact Registry, Cloud DNS managed zone. Sits comfortably inside the GCP starter credit.
+- **GKE (active)** — one on-demand ARM (T2A) node plus one ARM (N4A) spot node for non-prod, zonal cluster, Cloud NAT minimized, Artifact Registry, Cloud DNS managed zone. Sits comfortably inside the GCP starter credit.
 - **AKS (deprovisioned)** — single `Standard_D4ps_v6` (Cobalt 100 ARM) on-demand node, single-zone, static PIP, ACR, Azure DNS zone. Even stopped it ran **~$40/month** — the Standard load balancer, two static IPs, and ACR bill while the compute is halted. Torn down to hold the Azure bill at zero, but the path is intact — `just azure` rebuilds it; the `aks.trakrf.app` zone is preserved and re-imports cleanly. Spot burst node group is scoped but deferred.
 - **EKS (deprovisioned)** — single-AZ `t3.medium` node group, one NAT gateway, ECR, Route53 zone. Ran around **~$120–$160/month** with NAT as the majority. Torn down to hold the AWS bill at zero, but the path is intact — `just aws` rebuilds it; the `aws.trakrf.id` zone is preserved and re-imports cleanly.
-- **Production target** — multi-zone node pool (3 nodes, x86), CNPG on a dedicated DB node group, object-store backups, an L7 LB. Expect **~$600–$900/month** before data transfer on any of the three clouds. Long poles: egress, LB, block storage.
+- **Production target (planned)** — on GKE, two on-demand ARM nodes in two zones for production and one spot node for everything else, with a mirrored CNPG database. Expect **~$170/month** before data transfer. Design: [ADR 0001](docs/adr/0001-prod-mirrored-on-demand-everything-else-on-one-spot-node.md).
 
 Numbers are order-of-magnitude — confirm against the relevant cloud calculator for your workload.
 
 ## Status & roadmap
 
-The infrastructure foundation shipped on EKS, then ported to AKS and GKE. GKE is currently active and the candidate target for the preview-environment cutover; AKS and EKS are deprovisioned, both with their paths preserved as self-host / template baselines. Next milestones: a Kanidm-backed IdP with OIDC into ArgoCD/Grafana, External Secrets Operator, multi-AZ hardening, and Cosign verification.
+The infrastructure foundation shipped on EKS, then ported to AKS and GKE. GKE runs production and preview; AKS and EKS are deprovisioned, both with their paths preserved as self-host / template baselines. Next milestones: a Kanidm-backed IdP with OIDC into ArgoCD/Grafana, External Secrets Operator, multi-AZ hardening, and Cosign verification.
 
 ## Contributing & policies
 

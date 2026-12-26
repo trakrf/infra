@@ -70,6 +70,9 @@ done
 # --- backend IngressRoute keeps /metrics private (job: backend-ingress) ---
 run ./scripts/test-backend-ingress.sh
 
+# --- prod stays off the spot pool (job: node-placement) ---
+run ./scripts/test-node-placement.sh
+
 # --- alertmanager routing (job: alertmanager-config) ---
 run ./scripts/test-alertmanager-config.sh
 

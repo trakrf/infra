@@ -63,8 +63,8 @@ alertmanager:
           matchers:
             - alertname = "Watchdog"
         # The chart marks node pressure and evictions as info, which the next
-        # route would drop. With a single node, both put prod and preview at
-        # risk together, so post them: pressure quietly, an eviction with
+        # route would drop. Prod shares its node with preview and monitoring, so
+        # both put prod at risk. Post them: pressure quietly, an eviction with
         # @here, since it has already taken a pod off the node. Match by name
         # so the rest of info stays quiet.
         - receiver: discord-warning

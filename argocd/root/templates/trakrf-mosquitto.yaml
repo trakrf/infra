@@ -10,6 +10,9 @@
 {{- if eq $.Values.cluster "gke" }}
 {{- range $env, $cfg := $.Values.envs }}
 {{- $values := printf "hostname: mqtt.%s.gke.trakrf.id\nloadBalancerIP: %s\n" $env $cfg.mqttIp }}
+{{- with $cfg.nodePool }}
+{{- $values = printf "%s%s\n" $values (include "trakrf.nodePoolPlacement" .) }}
+{{- end }}
 ---
 {{- include "trakrf.application" (dict
   "name" (printf "trakrf-mosquitto-%s" $env)

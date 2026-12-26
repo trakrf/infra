@@ -6,6 +6,13 @@ metadata:
 spec:
   instances: {{ .Values.cluster.instances }}
   imageName: {{ .Values.cluster.imageName | quote }}
+  {{- if not .Values.cluster.enablePDB }}
+  enablePDB: false
+  {{- end }}
+  {{- with .Values.cluster.resources }}
+  resources:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 
   postgresql:
     shared_preload_libraries:

@@ -126,6 +126,17 @@ jobs:
       - uses: azure/setup-helm@v4
       - run: ./scripts/test-backend-ingress.sh
 
+  node-placement:
+    # The spot pool can vanish at any time, so no prod pod may run there. Renders
+    # every env's charts through argocd/root; no cluster.
+    name: prod stays off the spot pool
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - run: python3 -c 'import yaml' || sudo apt-get install -y python3-yaml
+      - run: ./scripts/test-node-placement.sh
+
   alertmanager-config:
     # helm/monitoring/ is values-only, so the helm matrix never sees it. The
     # chart default routes every alert to "null"; this keeps a real receiver

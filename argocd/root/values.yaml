@@ -93,12 +93,23 @@ namespaces:
 #                                Also sets the backend's NOTIFICATION_PUBLIC_URL to
 #                                https://<this host>. Takes effect only on the next
 #                                apply-root-app.sh.
+# nodePool                     — GKE node pool for this env's backend and broker.
+#                                Only "nonprod" exists, and it is spot: never set
+#                                it on prod. Empty → the untainted pool. Takes
+#                                effect only on the next apply-root-app.sh.
+# dbCluster.nodePool           — the same for its database and backup job. Separate,
+#                                because moving an existing database takes several
+#                                steps: its volume cannot follow it.
+# dbCluster.storageClass       — overrides the chart's class. Required with
+#                                dbCluster.nodePool: use hyperdisk-balanced-retain.
+# dbCluster.cluster            — passed through to the chart's `cluster:` block
+#                                (resources, enablePDB).
 # dbCluster.enabled            — false skips emitting the CNPG Cluster
 #                                Application entirely.
 # dbCluster.fullnameOverride   — drives CNPG Cluster name + Argo App name.
 # dbCluster.namespace          — where the Cluster Application installs.
 # dbCluster.createRetainClass  — true on exactly one release (creates the
-#                                cluster-scoped premium-rwo-retain SC).
+#                                cluster-scoped *-retain SCs).
 # dbCluster.externalIp         — non-empty enables the external LB Service for
 #                                external psql clients (FDW dev endpoint).
 #                                Tofu-injected on GKE for envs that have one.
@@ -150,7 +161,9 @@ envs:
     mqttIp: ""
     # Enabled 2026-10-18 for the first prod fixed reader (TRA-1282). Prod is
     # 1 replica with mqtt.host set → maxSurge:0 rollout guard, so every prod
-    # rollout has a brief 502 window until $share allows >1 replica (TRA-907).
+    # rollout has a brief 502 window. Keep one MQTT-connected backend: $share
+    # does not make more safe, because per-org state is in memory. See
+    # docs/adr/0001.
     mqttEnabled: true
     mqttBackendOwnLogin: false
     emailGuardEnabled: true  # prod RESEND_API_KEY injected 2026-06-10, so the PreSync guard passes (TRA-972)

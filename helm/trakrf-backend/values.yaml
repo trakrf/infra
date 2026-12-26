@@ -114,9 +114,9 @@ database:
 # See feedback_k8s_dsn_composition + feedback_mqtt_clientid_per_cluster.
 #
 # Keep the backend at 1 replica (replicaCount: 1, autoscaling.enabled: false)
-# while MQTT is on: non-shared subscriptions fan out every message to every
-# connected client, so extra replicas double-write asset_scans until $share/...
-# shared subscriptions land (TRA-907).
+# while MQTT is on: every connected client gets every message, so extra replicas
+# double-write asset_scans. $share does not make more safe, because per-org
+# alarm, crossing and arbitration state is in memory. See docs/adr/0001.
 mqtt:
   # Broker LB hostname. Empty = MQTT disabled. Set per-env by the root chart.
   host: ""

@@ -88,12 +88,10 @@ kube-state-metrics:
       value: arm64
       effect: NoSchedule
 
+# One per node, whatever the node's taints.
 prometheus-node-exporter:
   tolerations:
-    - key: kubernetes.io/arch
-      operator: Equal
-      value: arm64
-      effect: NoSchedule
+    - operator: Exists
 
 # GKE manages the control plane, and kube-proxy and kube-dns aren't reachable
 # for scraping (GKE runs kube-dns, not CoreDNS). Scraping them only produces
