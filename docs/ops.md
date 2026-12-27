@@ -106,7 +106,9 @@ Detect-only — it never authenticates and never mutates. Healthy output:
 
 Every ❌ line prints its own fix on the same line. The namespace checks
 retry three times before failing, because of the transient connect error
-documented under Troubleshooting. Exit code is 0 only if all six pass.
+documented under Troubleshooting. Exit code is 0 only if all of
+them pass, apart from stage: until stage is deployed its line is a ⚠️ and doesn't
+count as a failure.
 
 ## 3. Triage: something is broken
 
@@ -168,6 +170,10 @@ database is disposable. `https://stage.trakrf.id` is behind Cloudflare Access:
 sign in with your `@trakrf.id` address and the PIN mailed to it. It has no email
 or SMS keys, but it does call any webhooks its database lists. Don't run load
 tests on it.
+
+**Don't load prod's data into stage yet.** Someone with their own Cloudflare
+account can get around the Access sign-in and reach the app's login page. The
+origin has to check for Access first; see `terraform/cloudflare/stage.tf`.
 
 It runs whatever the `:stage` image tag points at. To move the tag, with a login
 that can push to the registry:
@@ -624,7 +630,7 @@ is `just gcp-auth`, not a retry:
 ❌ ADC missing               → run: just gcp-auth
 ✅ kubectl context gke_trakrf-494211_us-central1-a_gke-trakrf-demo-usc1
 ❌ namespace trakrf-preview unreachable after 3 tries → see docs/ops.md (Troubleshooting)
-❌ namespace trakrf-stage unreachable after 3 tries → see docs/ops.md (Troubleshooting)
+⚠️  namespace trakrf-stage unreachable: expected until stage is deployed
 ❌ namespace trakrf-prod unreachable after 3 tries → see docs/ops.md (Troubleshooting)
 ```
 

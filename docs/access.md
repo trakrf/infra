@@ -62,8 +62,9 @@ Tell new developers two things:
 - Some `just` ops recipes will fail for them, namely the ones that read
   Secrets, `exec` into pods, or touch `argocd` and other namespaces.
   `just ops-check` should show `trakrf-prod`, `trakrf-stage` and
-  `trakrf-preview` reachable. If it reports any of them unreachable, their group access isn't
-  working and needs fixing.
+  `trakrf-preview` reachable. If it reports prod or preview unreachable, their
+  group access isn't working and needs fixing. Stage shows a ⚠️ until it is
+  deployed; after that, treat it the same way.
 - **ArgoCD reverts hand edits** to the resources it manages. Changes go
   through git.
 
@@ -156,7 +157,8 @@ just ops-check
 
 `just gcp-auth` logs in as **your own** account. Nothing shared is involved.
 Everyone, developers included, should see `trakrf-prod`, `trakrf-stage` and
-`trakrf-preview` reachable. "Unreachable" means their access needs fixing.
+`trakrf-preview` reachable. "Unreachable" means their access needs fixing, except
+for stage before it is deployed.
 
 ### 3.6 Other tools
 

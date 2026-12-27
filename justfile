@@ -218,6 +218,10 @@ ops-check:
         done
         if [ "$reachable" = "1" ]; then
             echo "✅ namespace $ns reachable"
+        elif [ "$ns" = "trakrf-stage" ]; then
+            # Not a failure: developers get read access only once stage's database
+            # is deployed, and they can't tell "not deployed" from "no access".
+            echo "⚠️  namespace $ns unreachable: expected until stage is deployed"
         else
             echo "❌ namespace $ns unreachable after 3 tries → see docs/ops.md (Troubleshooting)"
             rc=1
@@ -264,27 +268,42 @@ cnpg-bootstrap CLUSTER:
 # Apply CNPG role credential Secrets (every env native, no reflector)
 db-secrets:
     @kubectl create namespace trakrf-preview --dry-run=client -o yaml | kubectl apply -f -
-    @kubectl create namespace trakrf-stage --dry-run=client -o yaml | kubectl apply -f -
     @kubectl create namespace trakrf-prod --dry-run=client -o yaml | kubectl apply -f -
     @test -n "${TRAKRF_APP_DB_PASSWORD_PREVIEW:-}" || { echo "ERROR: TRAKRF_APP_DB_PASSWORD_PREVIEW not set in .env.local"; exit 1; }
-    @test -n "${TRAKRF_APP_DB_PASSWORD_STAGE:-}" || { echo "ERROR: TRAKRF_APP_DB_PASSWORD_STAGE not set in .env.local"; exit 1; }
     @test -n "${TRAKRF_APP_DB_PASSWORD_PROD:-}" || { echo "ERROR: TRAKRF_APP_DB_PASSWORD_PROD not set in .env.local"; exit 1; }
     @test -n "${TRAKRF_MIGRATE_DB_PASSWORD_PREVIEW:-}" || { echo "ERROR: TRAKRF_MIGRATE_DB_PASSWORD_PREVIEW not set in .env.local"; exit 1; }
-    @test -n "${TRAKRF_MIGRATE_DB_PASSWORD_STAGE:-}" || { echo "ERROR: TRAKRF_MIGRATE_DB_PASSWORD_STAGE not set in .env.local"; exit 1; }
     @test -n "${TRAKRF_MIGRATE_DB_PASSWORD_PROD:-}" || { echo "ERROR: TRAKRF_MIGRATE_DB_PASSWORD_PROD not set in .env.local"; exit 1; }
     @test -n "${TRAKRF_READONLY_DB_PASSWORD_PREVIEW:-}" || { echo "ERROR: TRAKRF_READONLY_DB_PASSWORD_PREVIEW not set in .env.local"; exit 1; }
-    @test -n "${TRAKRF_READONLY_DB_PASSWORD_STAGE:-}" || { echo "ERROR: TRAKRF_READONLY_DB_PASSWORD_STAGE not set in .env.local"; exit 1; }
     @test -n "${TRAKRF_READONLY_DB_PASSWORD_PROD:-}" || { echo "ERROR: TRAKRF_READONLY_DB_PASSWORD_PROD not set in .env.local"; exit 1; }
     @just _db-secret app      trakrf-preview "${TRAKRF_APP_DB_PASSWORD_PREVIEW}"
-    @just _db-secret app      trakrf-stage   "${TRAKRF_APP_DB_PASSWORD_STAGE}"
     @just _db-secret app      trakrf-prod    "${TRAKRF_APP_DB_PASSWORD_PROD}"
     @just _db-secret migrate  trakrf-preview "${TRAKRF_MIGRATE_DB_PASSWORD_PREVIEW}"
-    @just _db-secret migrate  trakrf-stage   "${TRAKRF_MIGRATE_DB_PASSWORD_STAGE}"
     @just _db-secret migrate  trakrf-prod    "${TRAKRF_MIGRATE_DB_PASSWORD_PROD}"
     @just _db-secret readonly trakrf-preview "${TRAKRF_READONLY_DB_PASSWORD_PREVIEW}"
-    @just _db-secret readonly trakrf-stage   "${TRAKRF_READONLY_DB_PASSWORD_STAGE}"
     @just _db-secret readonly trakrf-prod    "${TRAKRF_READONLY_DB_PASSWORD_PROD}"
+    @just _db-secrets-stage
     @echo "Secrets applied. Each env native in its namespace (no reflector)."
+
+# Stage's half of `db-secrets`. Skipped while none of its passwords are set, so
+# preview and prod can be rotated before stage exists. Some but not all is an error.
+_db-secrets-stage:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    app="${TRAKRF_APP_DB_PASSWORD_STAGE:-}"
+    migrate="${TRAKRF_MIGRATE_DB_PASSWORD_STAGE:-}"
+    readonly_pw="${TRAKRF_READONLY_DB_PASSWORD_STAGE:-}"
+    if [ -z "$app$migrate$readonly_pw" ]; then
+        echo "⏭  stage skipped: no TRAKRF_*_DB_PASSWORD_STAGE in .env.local"
+        exit 0
+    fi
+    if [ -z "$app" ] || [ -z "$migrate" ] || [ -z "$readonly_pw" ]; then
+        echo "ERROR: set all three of TRAKRF_{APP,MIGRATE,READONLY}_DB_PASSWORD_STAGE in .env.local, or none" >&2
+        exit 1
+    fi
+    kubectl create namespace trakrf-stage --dry-run=client -o yaml | kubectl apply -f -
+    just _db-secret app      trakrf-stage "$app"
+    just _db-secret migrate  trakrf-stage "$migrate"
+    just _db-secret readonly trakrf-stage "$readonly_pw"
 
 # Helper: create one CNPG role credential Secret.
 #   ROLE : "app" | "migrate" | "readonly" → produces Secret `trakrf-<ROLE>-credentials`

@@ -37,8 +37,13 @@ resource "cloudflare_zero_trust_access_policy" "stage_team" {
 }
 
 # Must stay proxied: a grey record would skip Access. The origin accepts only
-# Cloudflare's addresses (cloudflare-allow in argocd/root), the same as prod. It
-# does not check the Access token itself.
+# Cloudflare's addresses (cloudflare-allow in argocd/root), the same as prod.
+#
+# LIMIT: every Cloudflare customer shares those addresses, and the origin does not
+# check the Access token, so another Cloudflare account can reach the app's login
+# page without passing Access. Fine while stage is empty. Before it holds a copy of
+# prod's data, the origin must verify Cf-Access-Jwt-Assertion, or require
+# Authenticated Origin Pulls with our own certificate.
 resource "cloudflare_record" "stage" {
   zone_id = cloudflare_zone.domain.id
   name    = "stage"
