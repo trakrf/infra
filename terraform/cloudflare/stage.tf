@@ -32,7 +32,8 @@ resource "cloudflare_zero_trust_access_policy" "stage_team" {
   decision       = "allow"
 
   include {
-    email_domain = [var.domain_name]
+    # rfidready.net is a partner's domain: they decide who has a mailbox on it.
+    email_domain = [var.domain_name, "rfidready.net"]
   }
 }
 

@@ -41,9 +41,9 @@ access in preview counts as write access in prod. There is no preview-only
 write role. The same goes for stage, which holds the origin certificate and the
 shared broker login too.
 
-**The stage app is for the team only.** `https://stage.trakrf.id` is behind
-Cloudflare Access: anyone with an `@trakrf.id` address (§3.4) signs in with a PIN
-mailed to it. No grant to make; §5.1 covers taking it away.
+**The stage app is for the team and RFID Ready only.** `https://stage.trakrf.id`
+is behind Cloudflare Access: anyone with an `@trakrf.id` address (§3.4) or an
+`@rfidready.net` one signs in with a PIN mailed to it. No grant to make; §5.1 covers taking it away.
 
 **Developers have read access to prod, on purpose.** `view` in
 `trakrf-prod`, project-wide logs and the prod read-only DB login are
@@ -242,7 +242,7 @@ Revoking is enough; nothing needs rotating.
 | Linear | Remove from the workspace. |
 | 1Password | Remove the member. Then rotate what they could see (§5.2). |
 | Team chat | Remove from the server. |
-| Mail | Delete their line in the recipient address map. That also stops new sign-ins to stage; an open session lasts up to 24 hours, or revoke it under Access in the Cloudflare Zero Trust dashboard. |
+| Mail | Delete their line in the recipient address map. That also stops new sign-ins to stage (an `@rfidready.net` address has to be excluded in the Access policy instead); an open session lasts up to 24 hours, or revoke it under Access in the Cloudflare Zero Trust dashboard. |
 | Shared broker login | If they held it (roster), remove them from its 1Password item and decide on rotation per §5.3. |
 | Cloudflare | Remove the member. Then check the account's API token list (Manage Account → Account API Tokens) for any account-owned token they created, and roll or delete it. |
 | Resend | Remove the member, if per-member (§3.6). |
