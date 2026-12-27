@@ -84,6 +84,13 @@ for name, count in WANT.items():
                 ("kubernetes.io/arch", "arm64", "NoSchedule"), ("workload", "nonprod", "NoSchedule")}]
     check(len(good) == len(pods) == count, f"{name}: {len(good)} of {len(pods)} pods placed on nonprod (want {count})")
 
+# Stage's node pool and storage class exist only on GKE.
+for cluster in ("aks", "eks"):
+    r = subprocess.run(["helm", "template", "t", "argocd/root", "--set", f"cluster={cluster}"], capture_output=True, text=True)
+    names = {d["metadata"]["name"] for d in yaml.safe_load_all(r.stdout) if d and d["kind"] == "Application"}
+    check({"trakrf-backend-prod", "trakrf-db-prod"} <= names and not any(n.endswith("-stage") for n in names),
+          f"{cluster}: renders prod but not stage {r.stderr}")
+
 # Only prod's APP_ENV gives prod's signup, limits and logging.
 for name in ("trakrf-backend-prod", "trakrf-backend-stage"):
     env = yaml.safe_load(apps[name]["spec"]["source"]["helm"]["values"])["config"]["appEnv"]

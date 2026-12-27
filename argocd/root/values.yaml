@@ -100,6 +100,7 @@ namespaces:
 #                                Also sets the backend's NOTIFICATION_PUBLIC_URL to
 #                                https://<this host>. Takes effect only on the next
 #                                apply-root-app.sh.
+# gkeOnly                      — true skips this env on every cluster but GKE.
 # nodePool                     — GKE node pool for this env's backend and broker.
 #                                Only "nonprod" exists, and it is spot: never set
 #                                it on prod. Empty → the untainted pool. Takes
@@ -197,8 +198,8 @@ envs:
       externalIp: ""
   # Release dry runs: prod's settings, its own broker and database, on the spot
   # node. The public host is behind Cloudflare Access (terraform/cloudflare/stage.tf).
-  # GKE only: the node pool and storage class exist nowhere else.
   stage:
+    gkeOnly: true  # its node pool and storage class exist nowhere else
     appEnv: prod
     dbHost: trakrf-db-stage-rw.trakrf-stage
     ingressEnabled: true

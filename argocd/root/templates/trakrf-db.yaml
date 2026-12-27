@@ -20,7 +20,7 @@
 */ -}}
 {{- range $env, $cfg := $.Values.envs }}
 {{- $dc := $cfg.dbCluster }}
-{{- if $dc.enabled }}
+{{- if and $dc.enabled (or (not $cfg.gkeOnly) (eq $.Values.cluster "gke")) }}
 {{- $ignore := printf "- group: postgresql.cnpg.io\n  kind: Cluster\n  name: %s\n  managedFieldsManagers:\n    - manager\n" $dc.fullnameOverride }}
 {{- $values := printf "fullnameOverride: %s\nstorage:\n  createRetainClass: %t\n" $dc.fullnameOverride $dc.createRetainClass }}
 {{- if $dc.storageSize }}

@@ -172,8 +172,31 @@ or SMS keys, but it does call any webhooks its database lists. Don't run load
 tests on it.
 
 **Don't load prod's data into stage yet.** Someone with their own Cloudflare
-account can get around the Access sign-in and reach the app's login page. The
-origin has to check for Access first; see `terraform/cloudflare/stage.tf`.
+account can get around the Access sign-in, create their own user and organization,
+and use the app. The origin has to check for Access first; see
+`terraform/cloudflare/stage.tf`.
+
+**First deploy: two Secrets are made by hand,** besides the ones from
+`just db-secrets`. Prod's values must not be used for either.
+
+1. **Before** `scripts/apply-root-app.sh gke`, and after `just db-secrets`, which
+   creates the namespace: the database's ID key. It is read once, when the database
+   is created. Without the Secret the database never starts; with the wrong contents
+   the first migration fails.
+
+   ```sh
+   kubectl -n trakrf-stage create secret generic trakrf-db-init \
+     --from-literal=init.sql="ALTER DATABASE trakrf SET app.obfuscation_key = '$(openssl rand -hex 32)';"
+   ```
+
+2. **After** it, once ArgoCD has created the `trakrf-backend` Secret: the login
+   signing key. The backend refuses to start until this is set.
+
+   ```sh
+   kubectl -n trakrf-stage patch secret trakrf-backend --type merge \
+     -p "{\"stringData\":{\"JWT_SECRET\":\"$(openssl rand -hex 32)\"}}"
+   kubectl -n trakrf-stage rollout restart deploy/trakrf-backend
+   ```
 
 It runs whatever the `:stage` image tag points at. To move the tag, with a login
 that can push to the registry:
