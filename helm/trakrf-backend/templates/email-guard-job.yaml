@@ -63,6 +63,16 @@ spec:
                   name: {{ include "trakrf-backend.fullname" . }}
                   key: RESEND_API_KEY
                   optional: true
+            {{- if .Values.config.notificationEmailFrom }}
+            {{- range list "RESEND_WEBHOOK_SECRET" "NOTIFICATION_UNSUBSCRIBE_SECRET" }}
+            - name: {{ . }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "trakrf-backend.fullname" $ }}
+                  key: {{ . }}
+                  optional: true
+            {{- end }}
+            {{- end }}
           command:
             - /bin/sh
             - -c
@@ -73,6 +83,14 @@ spec:
                 echo "Inject the key out-of-band (see TRA-972 / TRA-375) before syncing."
                 exit 1
               fi
+              {{- if .Values.config.notificationEmailFrom }}
+              # Notification email is on: the backend won't start without these.
+              if [ -z "$RESEND_WEBHOOK_SECRET" ] || [ -z "$NOTIFICATION_UNSUBSCRIBE_SECRET" ]; then
+                echo "FATAL: notification email is enabled but RESEND_WEBHOOK_SECRET or"
+                echo "NOTIFICATION_UNSUBSCRIBE_SECRET is missing; the backend would refuse to start."
+                exit 1
+              fi
+              {{- end }}
               echo "RESEND_API_KEY present (len ${#RESEND_API_KEY}). Email guard passed."
           resources:
             requests:
