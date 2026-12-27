@@ -182,7 +182,9 @@ envs:
     # does not make more safe, because per-org state is in memory. See
     # docs/adr/0001.
     mqttEnabled: true
-    mqttBackendOwnLogin: false
+    # On 2026-12-19, `just mosquitto-secrets` created trakrf-backend-mqtt-auth
+    # here, and the login was tested on this broker.
+    mqttBackendOwnLogin: true
     emailGuardEnabled: true  # prod RESEND_API_KEY injected 2026-06-10, so the PreSync guard passes (TRA-972)
     # imageTag="" — prod is image-updater-tracked (TRA-351 option b): the
     # trakrf-backend-prod ImageUpdater CR pins the resolved :prod DIGEST into
