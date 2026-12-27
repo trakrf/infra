@@ -1,10 +1,10 @@
-# stage.trakrf.id — release dry runs, for the team only.
+# stage.trakrf.id — release dry runs, for the team and RFID Ready.
 #
 # One label, so Universal SSL and the origin cert's *.trakrf.id already cover it.
-# Cloudflare Access is the gate: anyone with an address on this domain signs in
-# with a one-time PIN sent to it. Everyone on the team has one (docs/access.md
-# §3.4), so removing a person's mail forward also closes stage to them once their
-# session ends.
+# Cloudflare Access is the gate: anyone with an address on this domain or
+# rfidready.net signs in with a one-time PIN sent to it. Everyone on the team has
+# one here (docs/access.md §3.4), so removing a person's mail forward also closes
+# stage to them once their session ends.
 #
 # PREREQUISITES, once per account: Zero Trust enabled in the Cloudflare dashboard,
 # and the Access permissions in terraform/bootstrap applied to the token.
@@ -46,7 +46,8 @@ resource "cloudflare_zero_trust_access_policy" "stage_team" {
 # is open because APP_ENV is prod. Accepted only while stage has no real data.
 # Before it holds a copy of prod's data, the origin must verify
 # Cf-Access-Jwt-Assertion, or require Authenticated Origin Pulls with our own
-# certificate.
+# certificate. Partner access must end first too: see docs/ops.md, "Don't load
+# prod's data into stage yet".
 resource "cloudflare_record" "stage" {
   zone_id = cloudflare_zone.domain.id
   name    = "stage"
