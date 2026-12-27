@@ -97,4 +97,31 @@ spec:
               tag: image.tag
       writeBackConfig:
         method: argocd
+---
+{{- /*
+  Stage tracks `:stage` the way prod tracks `:prod`, so moving the tag exercises
+  the same path as a prod promote. Until the tag exists the updater only logs an
+  error, and stage runs envs.stage.imageTag.
+*/ -}}
+apiVersion: argocd-image-updater.argoproj.io/v1alpha1
+kind: ImageUpdater
+metadata:
+  name: trakrf-backend-stage
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  applicationRefs:
+    - namePattern: trakrf-backend-stage
+      images:
+        - alias: backend
+          imageName: ghcr.io/trakrf/backend:stage
+          commonUpdateSettings:
+            updateStrategy: digest
+          manifestTargets:
+            helm:
+              name: image.repository
+              tag: image.tag
+      writeBackConfig:
+        method: argocd
 {{- end }}

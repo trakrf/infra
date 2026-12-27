@@ -36,6 +36,7 @@ resource "google_storage_bucket" "cnpg_backups" {
         "trakrf-db/dump/",
         "trakrf-db-preview/dump/",
         "trakrf-db-prod/dump/",
+        "trakrf-db-stage/dump/",
         "preview/",
         "prod/",
       ]
@@ -127,4 +128,19 @@ resource "google_service_account_iam_member" "cnpg_backups_wi_pgdump_prod" {
   service_account_id = google_service_account.cnpg_backups.name
   role               = "roles/iam.workloadIdentityUser"
   member             = "serviceAccount:${var.project_id}.svc.id.goog[trakrf-prod/cnpg-backups]"
+}
+
+# CNPG stage Cluster pods (phase-2 WAL archiving + base backups).
+# Cluster's pod SA is named after the Cluster (trakrf-db-stage).
+resource "google_service_account_iam_member" "cnpg_backups_wi_cluster_stage" {
+  service_account_id = google_service_account.cnpg_backups.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "serviceAccount:${var.project_id}.svc.id.goog[trakrf-stage/trakrf-db-stage]"
+}
+
+# Stage pg_dump CronJob KSA (phase-1 logical backup).
+resource "google_service_account_iam_member" "cnpg_backups_wi_pgdump_stage" {
+  service_account_id = google_service_account.cnpg_backups.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "serviceAccount:${var.project_id}.svc.id.goog[trakrf-stage/cnpg-backups]"
 }

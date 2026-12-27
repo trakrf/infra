@@ -13,6 +13,7 @@ check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1 (expected rc=$3, got rc=
 echo "require_env:"
 require_env preview >/dev/null 2>&1; check "accepts preview" $? 0
 require_env prod    >/dev/null 2>&1; check "accepts prod"    $? 0
+require_env stage   >/dev/null 2>&1; check "accepts stage"   $? 0
 require_env staging >/dev/null 2>&1; check "rejects staging" $? 1
 require_env ""      >/dev/null 2>&1; check "rejects empty"   $? 1
 

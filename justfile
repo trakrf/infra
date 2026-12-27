@@ -56,7 +56,7 @@ cloudflare: (_backend-conf "terraform/cloudflare")
     @tofu -chdir=terraform/cloudflare apply tfplan
 
 # Materialize the Cloudflare Origin Cert into a Kubernetes Secret with
-# reflector annotations so it mirrors into trakrf-preview and trakrf-prod.
+# reflector annotations so it mirrors into the env namespaces and monitoring.
 # Run AFTER `just cloudflare` mints/rotates the cert. Idempotent.
 #
 # Requires kubectl context pointed at the target GKE cluster.
@@ -76,12 +76,12 @@ origin-cert-secret:
         --dry-run=client -o yaml \
       | kubectl annotate --local -f - --overwrite \
           reflector.v1.k8s.emberstack.com/reflection-allowed=true \
-          'reflector.v1.k8s.emberstack.com/reflection-allowed-namespaces=trakrf-preview,trakrf-prod,monitoring' \
+          'reflector.v1.k8s.emberstack.com/reflection-allowed-namespaces=trakrf-preview,trakrf-stage,trakrf-prod,monitoring' \
           reflector.v1.k8s.emberstack.com/reflection-auto-enabled=true \
-          'reflector.v1.k8s.emberstack.com/reflection-auto-namespaces=trakrf-preview,trakrf-prod,monitoring' \
+          'reflector.v1.k8s.emberstack.com/reflection-auto-namespaces=trakrf-preview,trakrf-stage,trakrf-prod,monitoring' \
           -o yaml \
       | kubectl apply -f -
-    echo "trakrf-id-origin-tls applied in trakrf-system; reflector will mirror to trakrf-preview/trakrf-prod/monitoring."
+    echo "trakrf-id-origin-tls applied in trakrf-system; reflector will mirror to trakrf-preview/trakrf-stage/trakrf-prod/monitoring."
 
 # Print the edge demo Cloudflare Tunnel token (TRA-957). Pipe into the box's
 # platform/deploy/edge/.env as TUNNEL_TOKEN. Sensitive — don't commit/log.
@@ -209,7 +209,7 @@ ops-check:
         rc=1
     fi
 
-    for ns in trakrf-preview trakrf-prod; do
+    for ns in trakrf-preview trakrf-stage trakrf-prod; do
         reachable=0
         for _ in 1 2 3; do
             # Namespaced, not `get ns`: gcp-dev has namespace-scoped view only.
@@ -218,6 +218,10 @@ ops-check:
         done
         if [ "$reachable" = "1" ]; then
             echo "✅ namespace $ns reachable"
+        elif [ "$ns" = "trakrf-stage" ]; then
+            # Not a failure: developers get read access only once stage's database
+            # is deployed, and they can't tell "not deployed" from "no access".
+            echo "⚠️  namespace $ns unreachable: expected until stage is deployed"
         else
             echo "❌ namespace $ns unreachable after 3 tries → see docs/ops.md (Troubleshooting)"
             rc=1
@@ -249,19 +253,19 @@ cnpg-bootstrap CLUSTER:
 
 # Per-env CNPG role credential Secrets.
 #
-# Each Cluster (preview, prod) holds the same role names (trakrf-app,
+# Each Cluster (preview, stage, prod) holds the same role names (trakrf-app,
 # trakrf-migrate) and references the same Secret names (trakrf-app-credentials,
 # trakrf-migrate-credentials) — the K8s namespace is what disambiguates them.
 #
-# Both env Secrets live natively in their cluster's namespace
-# (trakrf-preview / trakrf-prod). No reflector annotations — the prod Cluster
+# Each env's Secrets live natively in its cluster's namespace
+# (trakrf-preview / trakrf-stage / trakrf-prod). No reflector annotations — the prod Cluster
 # is now co-located in trakrf-prod, so the cross-namespace mirror that the
 # shared-cluster topology needed is gone.
 #
 # Passwords come from .env.local using openssl rand -hex (per
 # feedback_db_password_alphabet — base64 / + chars break URL DSNs).
 
-# Apply CNPG role credential Secrets (both envs native, no reflector)
+# Apply CNPG role credential Secrets (every env native, no reflector)
 db-secrets:
     @kubectl create namespace trakrf-preview --dry-run=client -o yaml | kubectl apply -f -
     @kubectl create namespace trakrf-prod --dry-run=client -o yaml | kubectl apply -f -
@@ -277,7 +281,29 @@ db-secrets:
     @just _db-secret migrate  trakrf-prod    "${TRAKRF_MIGRATE_DB_PASSWORD_PROD}"
     @just _db-secret readonly trakrf-preview "${TRAKRF_READONLY_DB_PASSWORD_PREVIEW}"
     @just _db-secret readonly trakrf-prod    "${TRAKRF_READONLY_DB_PASSWORD_PROD}"
-    @echo "Secrets applied. Both envs native in their namespaces (no reflector)."
+    @just _db-secrets-stage
+    @echo "Secrets applied. Each env native in its namespace (no reflector)."
+
+# Stage's half of `db-secrets`. Skipped while none of its passwords are set, so
+# preview and prod can be rotated before stage exists. Some but not all is an error.
+_db-secrets-stage:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    app="${TRAKRF_APP_DB_PASSWORD_STAGE:-}"
+    migrate="${TRAKRF_MIGRATE_DB_PASSWORD_STAGE:-}"
+    readonly_pw="${TRAKRF_READONLY_DB_PASSWORD_STAGE:-}"
+    if [ -z "$app$migrate$readonly_pw" ]; then
+        echo "⏭  stage skipped: no TRAKRF_*_DB_PASSWORD_STAGE in .env.local"
+        exit 0
+    fi
+    if [ -z "$app" ] || [ -z "$migrate" ] || [ -z "$readonly_pw" ]; then
+        echo "ERROR: set all three of TRAKRF_{APP,MIGRATE,READONLY}_DB_PASSWORD_STAGE in .env.local, or none" >&2
+        exit 1
+    fi
+    kubectl create namespace trakrf-stage --dry-run=client -o yaml | kubectl apply -f -
+    just _db-secret app      trakrf-stage "$app"
+    just _db-secret migrate  trakrf-stage "$migrate"
+    just _db-secret readonly trakrf-stage "$readonly_pw"
 
 # Helper: create one CNPG role credential Secret.
 #   ROLE : "app" | "migrate" | "readonly" → produces Secret `trakrf-<ROLE>-credentials`
@@ -290,7 +316,7 @@ _db-secret ROLE NS PW:
       --dry-run=client -o yaml | kubectl apply -f -
 
 # Create the Mosquitto broker auth Secret in trakrf-system with reflector
-# annotations so it mirrors into trakrf-preview / trakrf-prod. Run BEFORE the
+# annotations so it mirrors into every env namespace. Run BEFORE the
 # trakrf-mosquitto broker pods come up — they mount this Secret for the loopback
 # password_file + the exporter (and trakrf-backend subscriber) env credentials.
 #
@@ -316,12 +342,14 @@ _db-secret ROLE NS PW:
 #                        Generate each like MOSQUITTO_PASSWORD: it goes into
 #                        MQTT_URL unescaped, so the recipe refuses anything but
 #                        letters, digits and . _ ~ -
-# Idempotent. Re-running rotates the Secret; Stakater Reloader bounces both
-# env pods automatically (the trakrf-mosquitto Deployment carries the
+# Stage has no login of its own: its backend uses the shared one.
+# Idempotent. Re-running rotates the Secret; Stakater Reloader bounces every
+# env's pods automatically (the trakrf-mosquitto Deployment carries the
 # `reloader.stakater.com/auto: "true"` annotation).
 mosquitto-secrets:
     @kubectl create namespace trakrf-system --dry-run=client -o yaml | kubectl apply -f -
     @kubectl create namespace trakrf-preview --dry-run=client -o yaml | kubectl apply -f -
+    @kubectl create namespace trakrf-stage --dry-run=client -o yaml | kubectl apply -f -
     @kubectl create namespace trakrf-prod --dry-run=client -o yaml | kubectl apply -f -
     @test -n "${MOSQUITTO_USER:-}" || { echo "ERROR: MOSQUITTO_USER not set in .env.local"; exit 1; }
     @test -n "${MOSQUITTO_PASSWORD:-}" || { echo "ERROR: MOSQUITTO_PASSWORD not set in .env.local"; exit 1; }
@@ -351,10 +379,10 @@ mosquitto-secrets:
     @kubectl annotate --overwrite secret trakrf-mosquitto-auth -n trakrf-system \
       reflector.v1.k8s.emberstack.com/reflection-allowed=true \
       reflector.v1.k8s.emberstack.com/reflection-auto-enabled=true \
-      reflector.v1.k8s.emberstack.com/reflection-auto-namespaces=trakrf-preview,trakrf-prod
+      reflector.v1.k8s.emberstack.com/reflection-auto-namespaces=trakrf-preview,trakrf-stage,trakrf-prod
     @just _mqtt-backend-secret preview "${MOSQUITTO_BACKEND_PASSWORD_PREVIEW}"
     @just _mqtt-backend-secret prod    "${MOSQUITTO_BACKEND_PASSWORD_PROD}"
-    @echo "Mosquitto auth Secret applied. Reflector mirrors to trakrf-{preview,prod}."
+    @echo "Mosquitto auth Secret applied. Reflector mirrors to trakrf-{preview,stage,prod}."
 
 # Helper: create the backend's own broker login Secret in one env's namespace.
 _mqtt-backend-secret ENV PW:
@@ -409,9 +437,9 @@ argo-status:
         -o custom-columns=NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status,REVISION:'.status.sync.revision'
 
 # Request a sync of one ArgoCD Application. Prompts for everything except
-# *-preview apps: *-prod apps AND the cluster-scoped apps (traefik,
-# cert-manager, argocd, ...) that carry production traffic for both
-# environments despite not being named *-prod.
+# *-preview and *-stage apps: *-prod apps AND the cluster-scoped apps (traefik,
+# cert-manager, argocd, ...) that carry production traffic for every
+# environment despite not being named *-prod.
 # The argocd CLI is not installed here; this patches the Application's
 # operation field, which is what the CLI does under the hood.
 #   just argo-sync trakrf-backend-preview
@@ -424,7 +452,7 @@ argo-sync APP:
         exit 1
     fi
     case "{{ APP }}" in
-        *-preview) ;;
+        *-preview|*-stage) ;;
         *) confirm_prod prod "argocd sync {{ APP }}" ;;
     esac
     kubectl -n argocd patch application "{{ APP }}" --type merge \
@@ -1323,6 +1351,9 @@ verify-drift-check ENV:
     app="trakrf-backend-{{ ENV }}"
     case "{{ ENV }}" in
       preview) host=app.preview.trakrf.id ;;
+      # stage.trakrf.id answers curl with the Access login page. This one works
+      # only from the breakglass address.
+      stage)   host=app.stage.gke.trakrf.id ;;
       prod)    host=app.trakrf.id ;;
     esac
     confirm_prod "{{ ENV }}" "stage schema drift on $host (lowers the migration ledger version for a few seconds)"

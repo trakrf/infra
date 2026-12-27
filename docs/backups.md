@@ -10,7 +10,7 @@ bucket:
   the last dump ran). Restore depth: 14 days (GCS lifecycle policy).
 - **Phase 2 — physical WAL archiving + scheduled base backups.**
   Point-in-time recovery (PITR) anywhere inside the 14-day window,
-  scoped to that env's cluster only — preview and prod each have their
+  scoped to that env's cluster only — preview, stage and prod each have their
   own independent WAL chain and base backups (see Phase 2 section
   below).
 
@@ -26,7 +26,7 @@ bucket:
 gs://<bucket>/<cluster-name>/dump/YYYY/MM/DD/HHMM.pgdump
 ```
 
-`<cluster-name>` is `trakrf-db-preview` or `trakrf-db-prod` — the CNPG
+`<cluster-name>` is `trakrf-db-<env>`, e.g. `trakrf-db-prod` — the CNPG
 Cluster name, not the env name alone.
 
 Bucket name is created by Terraform and not stable across rebuilds.
@@ -62,7 +62,7 @@ just db-restore-test prod
 `ENV` is required — there is no default, since this recipe can mutate
 the live primary. Against prod it prints what it is about to do and
 prompts for typed confirmation (`YES=1` skips the prompt for scripted
-runs); preview runs unguarded.
+runs); preview and stage run unguarded.
 
 The recipe resolves the backup bucket from the live Cluster's own
 `spec.backup.barmanObjectStore.destinationPath` rather than a tofu
@@ -121,7 +121,7 @@ be a deliberate, supervised operation.
 
 - `helm/trakrf-db/templates/backup-cronjob.yaml` renders one
   `batch/v1 CronJob` per `trakrf-db` helm release, running in that
-  release's own namespace (`trakrf-preview` or `trakrf-prod` — one per
+  release's own namespace (`trakrf-<env>` — one per
   env cluster, not a shared `trakrf-system` job). Two containers: an
   init container with the CNPG postgres image runs
   `pg_dump -Fc -Z 6 -f /dump/dump.pgdump`; the main container
@@ -147,9 +147,8 @@ own prefix in the same GCS bucket. Together these give point-in-time
 recovery (PITR) anywhere inside the retention window, scoped to that
 one cluster.
 
-**Granularity:** physical PITR is per-Cluster, and since preview and
-prod are now separate clusters (`trakrf-db-preview`, `trakrf-db-prod`),
-that means per-env — recovering preview never touches prod's WAL chain
+**Granularity:** physical PITR is per-Cluster, and since every env has its
+own cluster (`trakrf-db-<env>`), that means per-env — recovering preview never touches prod's WAL chain
 or base backups, and vice versa. This replaces the older shared-cluster
 topology, where a single CNPG cluster held both env databases and PITR
 could not recover one without dragging the other along.
@@ -169,6 +168,7 @@ gs://<bucket>/
 │   ├── dump/YYYY/MM/DD/HHMM.pgdump    ← Phase 1 (logical)
 │   ├── base/<basebackup-id>/{data.tar.gz,backup.info}   ← Phase 2 (physical)
 │   └── wals/<timeline>/<segment>.gz
+├── trakrf-db-stage/                  ← same layout
 └── trakrf-db-prod/
     ├── dump/YYYY/MM/DD/HHMM.pgdump
     ├── base/<basebackup-id>/{data.tar.gz,backup.info}
@@ -182,7 +182,7 @@ anymore.
 ### Schedule + retention
 
 - Continuous WAL archiving: always on while each cluster is up
-- Scheduled base backup: daily at `30 9 * * *` UTC in both clusters
+- Scheduled base backup: daily at `30 9 * * *` UTC in every cluster
   (30 min staggered from the Phase 1 pg_dump)
 - Retention: 14 days, CNPG-managed per cluster
   (`spec.backup.retentionPolicy: 14d`). Base backups + their WAL chain
@@ -190,7 +190,7 @@ anymore.
   GCS lifecycle rule to either `trakrf-db-<env>/base/` or
   `trakrf-db-<env>/wals/` prefix; it would orphan WAL segments and
   break PITR. The Phase 1 GCS lifecycle rule is scoped to the
-  `trakrf-db-preview/dump/` and `trakrf-db-prod/dump/` prefixes only,
+  `trakrf-db-<env>/dump/` prefixes only,
   for this reason (see `terraform/gcp/cnpg_backups.tf`; it also still
   lists the legacy `trakrf-db/dump/`, `preview/`, and `prod/` prefixes
   so any leftover objects from the old shared-cluster topology keep
@@ -198,8 +198,8 @@ anymore.
 
 ### Workload Identity
 
-Each env's CNPG Cluster pod ServiceAccount — `trakrf-preview/trakrf-db-preview`
-and `trakrf-prod/trakrf-db-prod`, both named after their Cluster — and
+Each env's CNPG Cluster pod ServiceAccount — `trakrf-<env>/trakrf-db-<env>`,
+named after its Cluster — and
 the fixed-name scratch SA used by the PITR restore recipe
 (`trakrf-system/trakrf-restore-test`) all impersonate the shared
 `cnpg-backups-demo` GSA via Workload Identity. The GSA has
@@ -408,7 +408,7 @@ restore-test recipe — its scratch cluster gets torn down at the end.
 Instead:
 
 1. **Stop writers.** Scale the `trakrf-backend` Deployment in the
-   affected env's namespace (`trakrf-preview` or `trakrf-prod`) to zero
+   affected env's namespace (`trakrf-<env>`) to zero
    so no new writes land in the failed cluster.
 2. **Decide your recovery target time** (if any). For corruption
    recovery, pick a timestamp just before the bad event.

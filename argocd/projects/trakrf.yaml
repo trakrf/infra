@@ -24,6 +24,8 @@ spec:
     - server: https://kubernetes.default.svc
       namespace: trakrf-prod
     - server: https://kubernetes.default.svc
+      namespace: trakrf-stage
+    - server: https://kubernetes.default.svc
       namespace: reflector
     - server: https://kubernetes.default.svc
       namespace: reloader

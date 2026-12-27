@@ -86,7 +86,7 @@ Decisions we made, and why:
 | `argocd/projects/` | `AppProject` definitions. |
 | `scripts/apply-root-app.sh` | Templates `argocd/root/values.yaml` from tofu outputs and installs the root app. |
 | `scripts/smoke-{aks,gke}.sh` | Post-bootstrap precondition checks. |
-| `docs/ops.md` | Operational runbook for preview/prod — authentication, triage, database, backend, ArgoCD, broker. |
+| `docs/ops.md` | Operational runbook for preview, stage and prod — authentication, triage, database, backend, ArgoCD, broker. |
 | `tools/gl-s10-provision/` | `gls10`: provisions GL-S10 BLE gateways over BLE and re-certs them when the broker's intermediate changes. Runbook: `docs/gl-s10-provisioning.md`. |
 | `justfile` | Top-level task runner. |
 
@@ -172,7 +172,7 @@ Numbers are order-of-magnitude — confirm against the relevant cloud calculator
 
 ## Status & roadmap
 
-The infrastructure foundation shipped on EKS, then ported to AKS and GKE. GKE runs production and preview; AKS and EKS are deprovisioned, both with their paths preserved as self-host / template baselines. Next milestones: a Kanidm-backed IdP with OIDC into ArgoCD/Grafana, External Secrets Operator, multi-AZ hardening, and Cosign verification.
+The infrastructure foundation shipped on EKS, then ported to AKS and GKE. GKE runs production, stage and preview; AKS and EKS are deprovisioned, both with their paths preserved as self-host / template baselines. Next milestones: a Kanidm-backed IdP with OIDC into ArgoCD/Grafana, External Secrets Operator, multi-AZ hardening, and Cosign verification.
 
 ## Contributing & policies
 

@@ -46,6 +46,10 @@ def test_creds_repr_never_shows_the_password():
     assert "hunter2" not in repr(c) and "hunter2" not in str(c)
 
 
+def test_stage_has_its_own_broker():
+    assert creds.broker_host("stage") == "mqtt.stage.gke.trakrf.id"
+
+
 @pytest.mark.parametrize("env", ["dev", "trakrf-preview", ""])
 def test_unknown_env_is_refused(env):
     with pytest.raises(ValueError):
