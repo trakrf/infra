@@ -183,7 +183,10 @@ numbers. Unless we decide partners may see that, before loading one:
    then plan and apply.
 2. Revoke the stage app's existing tokens under Access in the Cloudflare Zero
    Trust dashboard. Open sessions otherwise last up to 24 hours.
-3. Check that an `@rfidready.net` address no longer gets a PIN.
+3. In the same dashboard, check that the stage app's policy lists only
+   `trakrf.id`, and that the policy tester denies an RFID Ready person who has
+   signed in before. The PIN page can't show this: it says a code was sent even
+   for an address the policy refuses.
 
 **First deploy: two Secrets are made by hand,** besides the ones from
 `just db-secrets`. Prod's values must not be used for either.
