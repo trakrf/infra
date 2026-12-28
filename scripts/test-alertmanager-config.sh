@@ -69,6 +69,23 @@ warn = r["discord-warning"]["slack_configs"][0].get("message_text", "")
 sys.exit(0 if "@here" in crit and "@here" not in warn else 1)
 PY2
 
+# One post lists resolved alerts beside firing ones, so each line must say
+# which it is: a recovered device must not read as still down.
+cat > "$tmp/alerts.json" <<'JSON'
+{"status": "firing", "alerts": [
+  {"status": "resolved", "labels": {"severity": "critical"}, "annotations": {"summary": "device 7 is silent"}},
+  {"status": "firing", "labels": {"severity": "critical"}, "annotations": {"summary": "device 8 is silent"}}]}
+JSON
+got="$(amtool template render --template.glob="$tmp/*.tmpl" --template.data="$tmp/alerts.json" \
+  --template.text='{{ template "trakrf.chat.text" . }}' 2>&1)"
+want='**RESOLVED** device 7 is silent
+**CRITICAL** device 8 is silent'
+if [ "$got" = "$want" ]; then
+  ok "a resolved alert reads RESOLVED, a firing one keeps its severity"
+else
+  bad "alert text: expected '$want', got '$got'"
+fi
+
 # No receiver may still post to Slack itself.
 if grep -q 'alertmanager-slack\|hooks.slack.com' "$cfg" "$tmp/secrets"; then
   bad "config still references the Slack webhook or its Secret"

@@ -113,7 +113,7 @@ alertmanager:
       {{- end }}
       {{ define "trakrf.chat.text" -}}
       {{ range .Alerts -}}
-      **{{ .Labels.severity | toUpper }}** {{ .Annotations.summary }}
+      **{{ if eq .Status "resolved" }}RESOLVED{{ else }}{{ .Labels.severity | toUpper }}{{ end }}** {{ .Annotations.summary }}
       {{ with .Annotations.description }}{{ . }}
       {{ end }}{{ with .Labels.pod }}pod: `{{ . }}`
       {{ end }}{{ end -}}

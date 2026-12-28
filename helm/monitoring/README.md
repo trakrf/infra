@@ -69,6 +69,12 @@ alert: only prod devices alert today. Check
 the device's power, network and broker login. A gateway that never connected
 and a backend that could not subscribe give the same alert. A CS463 gives no
 alert before its first heartbeat: the backend does not track it until then.
+Before the first apply on prod, query
+`device_silent{namespace="trakrf-prod"} == 1`: a device that stays in the
+result for 5 minutes is in the post that pings. An empty result does not
+prove that the readers are healthy: a CS463 whose vendor app sends no MQTT
+heartbeat is not tracked, so it can never alert. Turn the heartbeat on for
+the prod readers first.
 The alert stays for 10 minutes after the series clears, so a backend restart
 does not resolve and re-fire it. This also means a resolved message is 10
 minutes late. After a restart, the backend first reports each device as not
