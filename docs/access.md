@@ -242,7 +242,7 @@ Revoking is enough; nothing needs rotating.
 | Linear | Remove from the workspace. |
 | 1Password | Remove the member. Then rotate what they could see (§5.2). |
 | Team chat | Remove from the server. |
-| Mail | Delete their line in the recipient address map. That also stops new sign-ins to stage (an `@rfidready.net` address has to be excluded in the Access policy instead); an open session lasts up to 24 hours, or revoke it under Access in the Cloudflare Zero Trust dashboard. |
+| Mail | Delete their line in the recipient address map. That also stops new sign-ins to stage (for an `@rfidready.net` address, ask RFID Ready to close the mailbox; don't put the address in `stage.tf`, because this repo is public, or in the dashboard policy, because the next apply undoes it); an open session lasts up to 24 hours, or revoke it under Access in the Cloudflare Zero Trust dashboard. |
 | Shared broker login | If they held it (roster), remove them from its 1Password item and decide on rotation per §5.3. |
 | Cloudflare | Remove the member. Then check the account's API token list (Manage Account → Account API Tokens) for any account-owned token they created, and roll or delete it. |
 | Resend | Remove the member, if per-member (§3.6). |
