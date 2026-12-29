@@ -33,3 +33,55 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- define "trakrf-mosquitto.backendUser" -}}
 trakrf-backend-{{ trimPrefix "trakrf-" .Release.Namespace }}
 {{- end -}}
+
+{{/* What the org-logins sidecar and its init container share. */}}
+{{- define "trakrf-mosquitto.orgLoginsContainer" -}}
+image: {{ .Values.orgLogins.image }}
+imagePullPolicy: {{ .Values.image.pullPolicy }}
+env:
+  - name: SYNC_SECONDS
+    value: {{ .Values.orgLogins.syncSeconds | quote }}
+  - name: PGHOST
+    value: {{ required "orgLogins.db.host must be set" .Values.orgLogins.db.host }}
+  - name: PGDATABASE
+    value: {{ .Values.orgLogins.db.name }}
+  - name: PGSSLMODE
+    value: verify-full
+  - name: PGSSLROOTCERT
+    value: /mosquitto/db-ca/ca.crt
+  - name: PGCONNECT_TIMEOUT
+    value: "5"
+  - name: PGUSER
+    valueFrom:
+      secretKeyRef:
+        name: {{ .Values.orgLogins.db.secret }}
+        key: username
+  - name: PGPASSWORD
+    valueFrom:
+      secretKeyRef:
+        name: {{ .Values.orgLogins.db.secret }}
+        key: password
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 1883
+  runAsGroup: 1883
+volumeMounts:
+  - name: mosquitto-config
+    mountPath: /mosquitto/config
+    readOnly: true
+  - name: mosquitto-auth
+    mountPath: /mosquitto/auth
+    readOnly: true
+  - name: mosquitto-run
+    mountPath: /mosquitto/run
+  - name: db-ca
+    mountPath: /mosquitto/db-ca
+    readOnly: true
+resources:
+  {{- toYaml .Values.orgLogins.resources | nindent 2 }}
+{{- end -}}

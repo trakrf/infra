@@ -44,7 +44,7 @@ orgLogins:
   # How long a new, changed or deleted login takes to reach the broker.
   syncSeconds: 15
   db:
-    host: ""       # <cluster>-r.<namespace>: any instance will do
+    host: ""       # <cluster>-rw.<namespace>: a replica can lag and bring back a deleted login
     caSecret: ""   # CNPG's <cluster>-ca
     name: trakrf
     secret: trakrf-broker-credentials

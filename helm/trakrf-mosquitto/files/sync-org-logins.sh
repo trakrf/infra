@@ -2,6 +2,8 @@
 # Copies the org logins from the database into the broker's password and ACL files,
 # and tells the broker to reload when they change. The broker never waits for the
 # database: if it is down, the last copy stays in use.
+# With `init`, runs once before the broker starts: the service logins, then the org
+# logins if the database answers.
 # Tested by scripts/test-org-login-sync.sh.
 set -uo pipefail
 
@@ -43,16 +45,21 @@ state=""
 say() { [ "$1" = "$state" ] || echo "$1"; state=$1; }   # log changes, not every pass
 
 sync_once() {
-  local out reserved skipped p
+  local reserved skipped p
   reserved=$(cut -d: -f1 "$BASE_PASSWD" | paste -sd, -)
   # `timeout`, because a query to a dead node never returns by itself.
-  if ! out=$(timeout 10 psql -XAtq -v ON_ERROR_STOP=1 -v reserved="$reserved" <<<"$SQL" 2>&1); then
-    say "can't read the org logins, keeping the last copy: ${out%%$'\n'*}"
+  # Into a file: the list can be too long for a here-string, which then needs a /tmp.
+  if ! timeout 10 psql -XAtq -v ON_ERROR_STOP=1 -v reserved="$reserved" <<<"$SQL" > "$RUN/rows" 2> "$RUN/err"; then
+    say "can't read the org logins, keeping the last copy: $(head -n 1 "$RUN/err")"
     return
   fi
-  skipped=${out##*$'\n'}
-  { cat "$BASE_PASSWD"; echo; sed '/^---$/,$d' <<<"$out"; } | sed '/^$/d' > "$RUN/passwd.new"
-  { cat "$BASE_ACL"; sed '1,/^---$/d' <<<"$out" | sed '/^---$/,$d'; } > "$RUN/acl.new"
+  skipped=$(tail -n 1 "$RUN/rows")
+  if ! { [[ $skipped =~ ^[0-9]+$ ]] &&   # the last line, so nothing was cut off
+    { cat "$BASE_PASSWD" && echo && sed '/^---$/,$d' "$RUN/rows"; } | sed '/^$/d' > "$RUN/passwd.new" &&
+    { cat "$BASE_ACL" && sed '1,/^---$/d' "$RUN/rows" | sed '/^---$/,$d'; } > "$RUN/acl.new"; } 2> "$RUN/err"; then
+    say "can't write the new files, keeping the last copy: $(head -n 1 "$RUN/err")"
+    return
+  fi
   say "org logins in sync, $skipped rules refused"
   if cmp -s "$RUN/passwd" "$RUN/passwd.new" && cmp -s "$RUN/acl" "$RUN/acl.new"; then return; fi
   mv "$RUN/acl.new" "$RUN/acl"
@@ -60,10 +67,16 @@ sync_once() {
   for p in /proc/[0-9]*; do
     if [ "$(cat "$p/comm" 2>/dev/null)" = mosquitto ]; then kill -HUP "${p#/proc/}"; fi
   done
-  echo "org logins changed, broker reloaded"
+  echo "org logins changed, broker reloaded if running"
 }
 
-trap 'exit 0' TERM
+if [ "${1-}" = init ]; then
+  cat "$BASE_PASSWD" > "$RUN/passwd" && cat "$BASE_ACL" > "$RUN/acl" || exit 1
+  sync_once
+  exit 0
+fi
+
+trap 'exit 0' TERM INT   # INT is what the image's STOPSIGNAL sends
 while true; do
   # First, so a broker that is just starting is ready for the signal.
   sleep "$SYNC_SECONDS" & wait $!
