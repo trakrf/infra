@@ -46,6 +46,12 @@ namespaces:
 #                                trakrf-backend-mqtt-auth in the env's namespace:
 #                                without that Secret the backend pod cannot start.
 #                                Takes effect only on the next apply-root-app.sh.
+# mqttOrgLogins                — true: the env's broker also takes one login per org
+#                                from the database, limited to that org's topics,
+#                                and runs Mosquitto 2.1 with an auth plugin. Turn it
+#                                on only after `just mqtt-db-login <env>`: without
+#                                that Secret the broker pod cannot start. Takes
+#                                effect only on the next apply-root-app.sh.
 # emailGuardEnabled            — TRA-972: renders the RESEND_API_KEY PreSync guard
 #                                Job, which fails the sync loudly if the email key
 #                                is empty/missing in this env. preview=true; prod
@@ -218,6 +224,7 @@ envs:
     mqttIp: ""
     mqttEnabled: true
     mqttBackendOwnLogin: false
+    mqttOrgLogins: true
     # No email or SMS keys here on purpose: stage will hold a copy of prod's data.
     emailGuardEnabled: false
     # Used only until the `:stage` image tag exists. Without it, the first sync

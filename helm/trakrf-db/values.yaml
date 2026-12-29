@@ -37,6 +37,14 @@ secrets:
   migrate: trakrf-migrate-credentials
   readonly: trakrf-readonly-credentials
 
+# The MQTT broker's own login: it may only call the two functions that look up an
+# org's broker login and its topics. Create its Secret first: `just mqtt-db-login`.
+# Set per env by the root chart (envs.<env>.mqttOrgLogins).
+brokerLogin:
+  enabled: false
+  role: trakrf-broker
+  secret: trakrf-broker-credentials
+
 # Google Group given `view` in the release namespace plus port-forward to the
 # CNPG instance pods only (for the readonly DB login). GKE Google Groups for
 # RBAC only, so set in values-gke.yaml; empty renders no RBAC.

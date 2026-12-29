@@ -34,6 +34,24 @@ authSecret: trakrf-mosquitto-auth
 # ingester chart used, so the existing Secret carries over without re-issue.
 certSecret: trakrf-mqtt-tls
 
+# One login per org, kept in the env's database and limited to the org's topics.
+# The broker then runs Mosquitto 2.1 with the mosquitto-go-auth plugin. The service
+# logins in authSecret stay in a file, so the backend and the devices still on the
+# shared login don't depend on the database.
+# Set per env by the root chart (envs.<env>.mqttOrgLogins).
+orgLogins:
+  enabled: false
+  # The maintained fork. The digest covers amd64 and arm64.
+  image: ghcr.io/lhns/mosquitto-go-auth:3.7.0@sha256:208437abd3d81004016174e4490dbd08a2bb3d82c85734e645cdf5b94a349a4d
+  # How long a device keeps working through a database outage. Also how long a
+  # deleted login or changed password can go unnoticed.
+  cacheSeconds: 3600
+  db:
+    host: ""       # <cluster>-rw.<namespace>
+    caSecret: ""   # CNPG's <cluster>-ca
+    name: trakrf
+    secret: trakrf-broker-credentials
+
 # WSS listener retired by TRA-924 — Live Reads moved to a backend SSE proxy
 # (org-enforced), so nothing connects to the broker from the browser anymore.
 # Disabled gates off the :8084 listener, its container port, AND the public

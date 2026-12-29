@@ -31,9 +31,60 @@ spec:
       {{- end }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- if .Values.orgLogins.enabled }}
+      initContainers:
+        # Mosquitto's hashes are PBKDF2-SHA512, the same as the plugin's, but written
+        # `$7$` instead of `PBKDF2$sha512$`. Reloader restarts the pod when a Secret changes.
+        - name: auth-files
+          image: {{ .Values.orgLogins.image }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - sh
+            - -ec
+            - |
+              umask 077
+              sed -E 's/^([^:]+):[$]7[$]/\1:PBKDF2$sha512$/' /mosquitto/auth/passwd > /mosquitto/run/passwd
+              { cat /mosquitto/config/mosquitto.conf; printf '\nauth_opt_pg_user %s\nauth_opt_pg_password %s\n' "$DB_USER" "$DB_PASSWORD"; } > /mosquitto/run/mosquitto.conf
+          env:
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.orgLogins.db.secret }}
+                  key: username
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.orgLogins.db.secret }}
+                  key: password
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 1883
+            runAsGroup: 1883
+          volumeMounts:
+            - name: mosquitto-config
+              mountPath: /mosquitto/config
+              readOnly: true
+            - name: mosquitto-auth
+              mountPath: /mosquitto/auth
+              readOnly: true
+            - name: mosquitto-run
+              mountPath: /mosquitto/run
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      {{- end }}
       containers:
         - name: mosquitto
+          {{- if .Values.orgLogins.enabled }}
+          image: {{ .Values.orgLogins.image }}
+          args: ["/usr/sbin/mosquitto", "-c", "/mosquitto/run/mosquitto.conf"]
+          {{- else }}
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          {{- end }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
             - name: mqtts
@@ -71,11 +122,20 @@ spec:
             - name: mosquitto-tls
               mountPath: /mosquitto/tls
               readOnly: true
+            {{- if .Values.orgLogins.enabled }}
+            - name: mosquitto-run
+              mountPath: /mosquitto/run
+              readOnly: true
+            - name: db-ca
+              mountPath: /mosquitto/db-ca
+              readOnly: true
+            {{- else }}
             - name: mosquitto-auth
               mountPath: /mosquitto/auth
               readOnly: true
             - name: mosquitto-data
               mountPath: /mosquitto/data
+            {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
         {{- if .Values.exporter.enabled }}
@@ -145,8 +205,20 @@ spec:
             items:
               - key: passwd
                 path: passwd
+        {{- if .Values.orgLogins.enabled }}
+        - name: mosquitto-run
+          emptyDir:
+            medium: Memory
+        - name: db-ca
+          secret:
+            secretName: {{ required "orgLogins.db.caSecret must be set" .Values.orgLogins.db.caSecret }}
+            items:  # never the CA's key
+              - key: ca.crt
+                path: ca.crt
+        {{- else }}
         - name: mosquitto-data
           emptyDir: {}
+        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

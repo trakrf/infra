@@ -5,6 +5,75 @@ metadata:
   labels:
     {{- include "trakrf-mosquitto.labels" . | nindent 4 }}
 data:
+{{- if .Values.orgLogins.enabled }}
+  mosquitto.conf: |
+    # The init container copies this and appends the database user and password.
+    #
+    # One plugin checks both listeners. It refuses to load twice, so never set
+    # per_listener_settings. No password_file or acl_file either: they bypass it.
+    allow_anonymous false
+    # Mosquitto 2.1 would deliver once per overlapping subscription.
+    allow_duplicate_messages false
+
+    auth_plugin /mosquitto/go-auth.so
+    auth_opt_log_level info
+    # The file first, and only then the database. Without this the order is random.
+    auth_opt_backends files, postgres
+    auth_opt_exhaust_backend_first true
+    auth_opt_files_hasher pbkdf2
+    auth_opt_files_password_path /mosquitto/run/passwd
+    auth_opt_files_acl_path /mosquitto/config/acl
+
+    # Each looks up one login. trakrf/platform owns both functions. The second takes
+    # 1 (read), 2 (write) or 4 (subscribe) and returns the topic filters that allow it.
+    auth_opt_pg_hasher bcrypt
+    auth_opt_pg_userquery select trakrf.mqtt_auth_password_hash($1)
+    auth_opt_pg_aclquery select trakrf.mqtt_auth_topics($1, $2)
+    auth_opt_pg_host {{ required "orgLogins.db.host must be set" .Values.orgLogins.db.host }}
+    auth_opt_pg_port 5432
+    auth_opt_pg_dbname {{ .Values.orgLogins.db.name }}
+    auth_opt_pg_sslmode verify-full
+    auth_opt_pg_sslrootcert /mosquitto/db-ca/ca.crt
+
+    auth_opt_cache true
+    auth_opt_cache_reset true
+    auth_opt_auth_cache_seconds {{ .Values.orgLogins.cacheSeconds }}
+    auth_opt_acl_cache_seconds {{ .Values.orgLogins.cacheSeconds }}
+    # Spread the expiries, or every device looks itself up at the same moment.
+    auth_opt_auth_jitter_seconds 300
+    auth_opt_acl_jitter_seconds 300
+
+    # Loopback only, for the metrics exporter.
+    listener 1883 127.0.0.1
+
+    # TLS 1.2 only: the GL-S10's TLS build has nothing newer. See TRA-827.
+    listener 8883 0.0.0.0
+    protocol mqtt
+    certfile /mosquitto/tls/tls.crt
+    keyfile /mosquitto/tls/tls.key
+    tls_version tlsv1.2
+
+    persistence false
+    log_dest stdout
+  # The service logins only. An org's topics come from the database.
+  # The plugin needs `subscribe` spelled out next to `read`; `readwrite` includes it.
+  acl: |
+    user trakrf-mqtt
+    topic readwrite #
+
+    user {{ include "trakrf-mosquitto.backendUser" . }}
+    topic readwrite #
+
+    user trakrf-readonly
+    topic read #
+    topic subscribe #
+    topic read $SYS/#
+    topic subscribe $SYS/#
+
+    user {{ .Values.exporter.ownLogin.username }}
+    topic read $SYS/#
+    topic subscribe $SYS/#
+{{- else }}
   mosquitto.conf: |
     # Per-listener auth (so the loopback plain listener can require auth too).
     per_listener_settings true
@@ -71,3 +140,4 @@ data:
     user trakrf-readonly
     topic read #
     topic read $SYS/#
+{{- end }}

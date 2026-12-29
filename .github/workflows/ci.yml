@@ -223,6 +223,15 @@ jobs:
             -f helm/trakrf-mosquitto/values-gke.yaml \
             --set hostname=mqtt.preview.gke.trakrf.id \
             --set loadBalancerIP=1.2.3.4
+      - name: Template chart with org logins
+        run: |
+          helm template helm/trakrf-mosquitto \
+            -f helm/trakrf-mosquitto/values.yaml \
+            -f helm/trakrf-mosquitto/values-gke.yaml \
+            --set hostname=mqtt.stage.gke.trakrf.id \
+            --set loadBalancerIP=1.2.3.4 \
+            --set orgLogins.enabled=true \
+            --set orgLogins.db.host=fake --set orgLogins.db.caSecret=fake
 
   argocd-root:
     name: helm template argocd/root (${{ matrix.cluster }})
