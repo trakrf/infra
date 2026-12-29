@@ -11,7 +11,8 @@ BASE_ACL=/mosquitto/config/acl
 umask 077
 
 # A bad line could stop the broker or open another org's topics, so rows are checked
-# here too. A rule must sit under the login's own slug. A hash may cost at most 999
+# here too. A rule must sit under the login's own slug, or name one device on the older
+# `trakrf.id/<id>/` base; that the device is the org's is for the app to check. A hash may cost at most 999
 # rounds, because a reload checks every connected device again and blocks meanwhile.
 read -r -d '' SQL <<'SQL'
 WITH r AS (SELECT * FROM trakrf.mqtt_broker_logins()),
@@ -21,7 +22,7 @@ good AS (
     AND username <> ALL (string_to_array(:'reserved', ','))
     AND password_hash ~ '^\$7\$[1-9][0-9]{0,2}\$[A-Za-z0-9+/]{16}\$[A-Za-z0-9+/]{86}==$'
     AND access IN ('read', 'write', 'readwrite')
-    AND starts_with(topic, split_part(username, '.', 1) || '/')
+    AND (starts_with(topic, split_part(username, '.', 1) || '/') OR topic ~ '^trakrf\.id/[^+#/]+/')
     AND topic ~ '^[!-~]([ -~]*[!-~])?$'
     AND topic ~ '^([^+#/]*|\+)(/([^+#/]*|\+))*(/#)?$'
 ),

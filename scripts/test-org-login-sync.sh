@@ -39,13 +39,14 @@ good="\$7\$101\$$salt\$$key=="
 sql "CREATE SCHEMA trakrf; CREATE TABLE l (username text, password_hash text, access text, topic text);
 CREATE FUNCTION trakrf.mqtt_broker_logins() RETURNS SETOF l LANGUAGE sql AS 'SELECT * FROM l';
 INSERT INTO l VALUES ('org-a','$good','readwrite','org-a/#'), ('org-a.dev1','$good','read','org-a/dev1/#'),
-  ('org-a.dev1','$good','write','org-a/dev1/+/reads');"
+  ('org-a.dev1','$good','write','org-a/dev1/+/reads'), ('org-a','$good','readwrite','trakrf.id/reader-1/#');"
 echo "good rows:"
 check "copies the logins and reloads once" "until_true '[ \"\$(hups)\" = 1 ]'"
 out=$(files)
 check "keeps the service login" 'grep -qx "trakrf-mqtt:base" <<<"$out"'
 check "writes each login once" '[ "$(grep -c "^org-a.dev1:" <<<"$out")" = 1 ]'
 check "writes both rules of a device login" 'grep -A2 "^user org-a.dev1$" <<<"$out" | grep -qx "topic read org-a/dev1/#" && grep -A2 "^user org-a.dev1$" <<<"$out" | grep -qx "topic write org-a/dev1/+/reads"'
+check "allows one device on the older topic base" 'grep -qx "topic readwrite trakrf.id/reader-1/#" <<<"$out"'
 sleep 1.5
 check "doesn't reload when nothing changed" '[ "$(hups)" = 1 ]'
 
@@ -57,6 +58,8 @@ while IFS='|' read -r what values <&3; do   # not stdin: docker exec would eat t
 done 3<<EOF
 another org's topic|'org-a','$good','readwrite','org-b/#'
 every topic|'org-a','$good','readwrite','#'
+every device on the older base|'org-a','$good','readwrite','trakrf.id/#'
+any device on the older base|'org-a','$good','read','trakrf.id/+/reads'
 a longer slug's topic|'org-a','$good','read','org-ab/#'
 a service login's name|'trakrf-mqtt','$good','readwrite','trakrf-mqtt/#'
 a line break in a topic|'org-c','$good','read',E'org-c/x\ntopic readwrite #'
@@ -68,7 +71,7 @@ an unknown access|'org-c','$good','deny','org-c/#'
 a misplaced wildcard|'org-c','$good','read','org-c/#/x'
 a missing hash|'org-c',NULL,'read','org-c/#'
 EOF
-check "ran all 12 of them" '[ "$n" = 12 ]'
+check "ran all 14 of them" '[ "$n" = 14 ]'
 check "never reloaded for them" '[ "$(hups)" = 1 ]'
 
 echo "changes:"
