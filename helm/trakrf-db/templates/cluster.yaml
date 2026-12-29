@@ -66,6 +66,16 @@ spec:
         bypassrls: true
         passwordSecret:
           name: {{ .Values.secrets.readonly | quote }}
+      {{- if .Values.brokerLogin.enabled }}
+      - name: {{ .Values.brokerLogin.role | quote }}
+        ensure: present
+        login: true
+        superuser: false
+        createdb: false
+        createrole: false
+        passwordSecret:
+          name: {{ .Values.brokerLogin.secret | quote }}
+      {{- end }}
 
   storage:
     size: {{ .Values.storage.size }}

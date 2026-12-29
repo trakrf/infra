@@ -189,3 +189,28 @@ spec:
               ALTER ROLE CURRENT_USER SET statement_timeout = '30s';
               ALTER ROLE CURRENT_USER SET search_path = public, trakrf;
               SQL
+              {{- if .Values.brokerLogin.enabled }}
+              # The MQTT broker's login. CNPG creates the role after the Cluster
+              # changes, so wait for it. It gets no table: only the function
+              # that lists the org logins, once a platform migration has created it.
+              for i in $(seq 1 30); do
+                if psql -Atc "SELECT 1 FROM pg_roles WHERE rolname = '{{ .Values.brokerLogin.role }}'" | grep -q 1; then
+                  break
+                fi
+                echo "waiting for the broker role (attempt $i)..."
+                sleep 4
+              done
+              psql -v ON_ERROR_STOP=1 <<'SQL'
+              GRANT CONNECT ON DATABASE {{ .Values.database.name }} TO "{{ .Values.brokerLogin.role }}";
+              GRANT USAGE ON SCHEMA trakrf TO "{{ .Values.brokerLogin.role }}";
+              DO $broker$
+              BEGIN
+                IF to_regprocedure('trakrf.mqtt_broker_logins()') IS NOT NULL THEN
+                  -- Anyone may run a new function by default, and this one returns hashes.
+                  REVOKE EXECUTE ON FUNCTION trakrf.mqtt_broker_logins() FROM PUBLIC;
+                  GRANT EXECUTE ON FUNCTION trakrf.mqtt_broker_logins() TO "{{ .Values.brokerLogin.role }}";
+                END IF;
+              END
+              $broker$;
+              SQL
+              {{- end }}

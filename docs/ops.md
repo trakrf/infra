@@ -624,6 +624,22 @@ variable in an unquoted shell word.
 > container's command line while the recipe runs. That is fine on a
 > single-user machine. Know about it before you run this on a shared one.
 
+### Org logins
+
+Stage's broker takes one login per organization from the database, limited to
+that organization's topics (`mqttOrgLogins` in `argocd/root/values.yaml`). The
+`org-logins` sidecar copies them into the broker's files every 15 seconds and
+reloads the broker when something changed. A reload disconnects only the devices
+whose login was deleted or got a new password.
+
+- **Database down:** the broker keeps using the last copy. If its pod is replaced
+  meanwhile, only the service logins work until the database is back.
+- **A login doesn't work:** check that the sidecar reads the database and refuses
+  no rules: `kubectl -n trakrf-stage logs deployment/trakrf-mosquitto -c org-logins`
+
+To turn this on for another environment, first run `just mqtt-db-login <env>`.
+Without its Secret the broker pod can't start.
+
 ## 9. Existing recipes worth knowing
 
 Not duplicated here — run `just --list` for the full set:

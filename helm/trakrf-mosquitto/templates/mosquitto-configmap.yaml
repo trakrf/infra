@@ -13,7 +13,7 @@ data:
     # Authenticated; never reachable from outside the pod (bound to 127.0.0.1).
     listener 1883 127.0.0.1
     allow_anonymous false
-    password_file /mosquitto/auth/passwd
+    password_file {{ ternary "/mosquitto/run" "/mosquitto/auth" .Values.orgLogins.enabled }}/passwd
 
     # Public TLS listener. cert-manager mounts the cert Secret at /mosquitto/tls.
     # TLS 1.2 only — the GL-S10 BLE gateway's mbedTLS build is 1.2-only and a
@@ -24,8 +24,8 @@ data:
     keyfile  /mosquitto/tls/tls.key
     tls_version tlsv1.2
     allow_anonymous false
-    password_file /mosquitto/auth/passwd
-    acl_file /mosquitto/config/acl
+    password_file {{ ternary "/mosquitto/run" "/mosquitto/auth" .Values.orgLogins.enabled }}/passwd
+    acl_file {{ ternary "/mosquitto/run" "/mosquitto/config" .Values.orgLogins.enabled }}/acl
     {{- if .Values.websocket.enabled }}
 
     # WebSocket (TLS) listener — RETIRED by TRA-924 (disabled via
@@ -39,8 +39,8 @@ data:
     keyfile  /mosquitto/tls/tls.key
     tls_version tlsv1.2
     allow_anonymous false
-    password_file /mosquitto/auth/passwd
-    acl_file /mosquitto/config/acl
+    password_file {{ ternary "/mosquitto/run" "/mosquitto/auth" .Values.orgLogins.enabled }}/passwd
+    acl_file {{ ternary "/mosquitto/run" "/mosquitto/config" .Values.orgLogins.enabled }}/acl
     {{- end }}
 
     # Stateless broker — current device traffic is QoS 0, so persistence is
@@ -71,3 +71,7 @@ data:
     user trakrf-readonly
     topic read #
     topic read $SYS/#
+  {{- if .Values.orgLogins.enabled }}
+  sync-org-logins.sh: |
+    {{- .Files.Get "files/sync-org-logins.sh" | nindent 4 }}
+  {{- end }}

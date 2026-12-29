@@ -31,7 +31,22 @@ spec:
       {{- end }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- if .Values.orgLogins.enabled }}
+      # So the sidecar can signal the broker. Both run as UID 1883.
+      shareProcessNamespace: true
+      initContainers:
+        # Before the broker starts, so it never turns an org's devices away for a
+        # login it hasn't read yet. Without the database: only the service logins.
+        - name: org-logins-init
+          command: ["bash", "/mosquitto/config/sync-org-logins.sh", "init"]
+          {{- include "trakrf-mosquitto.orgLoginsContainer" . | nindent 10 }}
+      {{- end }}
       containers:
+        {{- if .Values.orgLogins.enabled }}
+        - name: org-logins
+          command: ["bash", "/mosquitto/config/sync-org-logins.sh"]
+          {{- include "trakrf-mosquitto.orgLoginsContainer" . | nindent 10 }}
+        {{- end }}
         - name: mosquitto
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
@@ -76,6 +91,11 @@ spec:
               readOnly: true
             - name: mosquitto-data
               mountPath: /mosquitto/data
+            {{- if .Values.orgLogins.enabled }}
+            - name: mosquitto-run
+              mountPath: /mosquitto/run
+              readOnly: true
+            {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
         {{- if .Values.exporter.enabled }}
@@ -147,6 +167,17 @@ spec:
                 path: passwd
         - name: mosquitto-data
           emptyDir: {}
+        {{- if .Values.orgLogins.enabled }}
+        - name: mosquitto-run
+          emptyDir:
+            medium: Memory
+        - name: db-ca
+          secret:
+            secretName: {{ required "orgLogins.db.caSecret must be set" .Values.orgLogins.db.caSecret }}
+            items:  # never the CA's key
+              - key: ca.crt
+                path: ca.crt
+        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

@@ -37,6 +37,9 @@
 {{- $values = printf "%scluster:\n%s\n" $values (toYaml . | indent 2) }}
 {{- end }}
 {{- $values = printf "%sbackups:\n  bucket: %q\n  gcpServiceAccountEmail: %q\n" $values $.Values.cnpgBackupBucket $.Values.cnpgBackupsGcpServiceAccountEmail }}
+{{- if $cfg.mqttOrgLogins }}
+{{- $values = printf "%sbrokerLogin:\n  enabled: true\n" $values }}
+{{- end }}
 {{- if and $dc.externalIp (eq $.Values.cluster "gke") }}
 {{- $values = printf "%sexternalPreview:\n  enabled: true\n  loadBalancerIP: %q\n  sourceRanges:\n    - %q\n" $values $dc.externalIp $.Values.breakglassSourceCidr }}
 {{- end }}

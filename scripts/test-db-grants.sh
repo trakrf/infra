@@ -209,6 +209,23 @@ for cluster in eks aks gke; do
   done < <(kube_expanded_checks <(printf '%s' "$sql"))
 done
 
+# The MQTT broker's login (brokerLogin.enabled, per env).
+echo "broker login (gke):"
+sql=$(render gke 2>&1)
+if grep -q 'trakrf-broker' <<<"$sql"; then bad "off by default"; else ok "off by default"; fi
+sql=$(render gke --set brokerLogin.enabled=true 2>&1)
+has "manages a trakrf-broker login role" 'name: "trakrf-broker"'
+has "takes the login list away from everyone else" 'REVOKE EXECUTE ON FUNCTION trakrf\.mqtt_broker_logins\(\) FROM PUBLIC'
+has "waits for the list to exist" "to_regprocedure\('trakrf\.mqtt_broker_logins\(\)'\) IS NOT NULL"
+if grep -Eq '(SELECT|INSERT|UPDATE|DELETE).* TO "trakrf-broker"' <<<"$sql"; then
+  bad "grants the broker no table"
+else
+  ok "grants the broker no table"
+fi
+while IFS='|' read -r verdict name; do
+  if [ "$verdict" = ok ]; then ok "$name"; else bad "$name"; fi
+done < <(kube_expanded_checks <(printf '%s' "$sql"))
+
 # gcp-dev namespace access (GKE Google Groups for RBAC). Only the gke overlay
 # names a group; the others must render no RBAC at all.
 echo "dev access RBAC (gke):"

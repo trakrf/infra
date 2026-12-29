@@ -384,6 +384,25 @@ mosquitto-secrets:
     @just _mqtt-backend-secret prod    "${MOSQUITTO_BACKEND_PASSWORD_PROD}"
     @echo "Mosquitto auth Secret applied. Reflector mirrors to trakrf-{preview,stage,prod}."
 
+# Needed before the root chart sets mqttOrgLogins for ENV. Nobody has to know the
+# password, so it exists only in the cluster. Does nothing if the Secret exists: to
+# rotate it, delete the Secret and run this again. That restarts ENV's broker.
+# Create the MQTT broker's own database login in ENV
+mqtt-db-login ENV:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source scripts/ops-lib.sh
+    require_env "{{ ENV }}"
+    ns="trakrf-{{ ENV }}"
+    if [ -n "$(kubectl -n "$ns" get secret trakrf-broker-credentials --ignore-not-found -o name)" ]; then
+        echo "trakrf-broker-credentials already exists in $ns"
+        exit 0
+    fi
+    confirm_prod "{{ ENV }}" "create the broker's database login"
+    openssl rand -hex 32 | tr -d '\n' \
+      | kubectl -n "$ns" create secret generic trakrf-broker-credentials \
+          --from-literal=username=trakrf-broker --from-file=password=/dev/stdin
+
 # Helper: create the backend's own broker login Secret in one env's namespace.
 _mqtt-backend-secret ENV PW:
     @kubectl create secret generic trakrf-backend-mqtt-auth -n trakrf-{{ENV}} \

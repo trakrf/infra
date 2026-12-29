@@ -34,6 +34,28 @@ authSecret: trakrf-mosquitto-auth
 # ingester chart used, so the existing Secret carries over without re-issue.
 certSecret: trakrf-mqtt-tls
 
+# One login per org, kept in the env's database and limited to the org's topics.
+# A sidecar copies them into the broker's files and reloads it when they change, so
+# the broker never waits for the database. The service logins in authSecret are
+# always there. Set per env by the root chart (envs.<env>.mqttOrgLogins).
+orgLogins:
+  enabled: false
+  image: ghcr.io/cloudnative-pg/postgresql:17.2   # for psql, as in trakrf-db's Jobs
+  # How long a new, changed or deleted login takes to reach the broker.
+  syncSeconds: 15
+  db:
+    host: ""       # <cluster>-rw.<namespace>: a replica can lag and bring back a deleted login
+    caSecret: ""   # CNPG's <cluster>-ca
+    name: trakrf
+    secret: trakrf-broker-credentials
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 64Mi
+
 # WSS listener retired by TRA-924 — Live Reads moved to a backend SSE proxy
 # (org-enforced), so nothing connects to the broker from the browser anymore.
 # Disabled gates off the :8084 listener, its container port, AND the public
