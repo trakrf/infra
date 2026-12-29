@@ -47,9 +47,8 @@ namespaces:
 #                                without that Secret the backend pod cannot start.
 #                                Takes effect only on the next apply-root-app.sh.
 # mqttOrgLogins                — true: the env's broker also takes one login per org
-#                                from the database, limited to that org's topics,
-#                                and runs Mosquitto 2.1 with an auth plugin. Turn it
-#                                on only after `just mqtt-db-login <env>`: without
+#                                from the database, limited to that org's topics.
+#                                Turn it on only after `just mqtt-db-login <env>`: without
 #                                that Secret the broker pod cannot start. Takes
 #                                effect only on the next apply-root-app.sh.
 # emailGuardEnabled            — TRA-972: renders the RESEND_API_KEY PreSync guard

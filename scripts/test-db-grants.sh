@@ -215,8 +215,8 @@ sql=$(render gke 2>&1)
 if grep -q 'trakrf-broker' <<<"$sql"; then bad "off by default"; else ok "off by default"; fi
 sql=$(render gke --set brokerLogin.enabled=true 2>&1)
 has "manages a trakrf-broker login role" 'name: "trakrf-broker"'
-has "takes the hash lookup away from everyone else" 'REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC'
-has "waits for the lookup functions to exist" 'to_regprocedure\(f\) IS NOT NULL'
+has "takes the login list away from everyone else" 'REVOKE EXECUTE ON FUNCTION trakrf\.mqtt_broker_logins\(\) FROM PUBLIC'
+has "waits for the list to exist" "to_regprocedure\('trakrf\.mqtt_broker_logins\(\)'\) IS NOT NULL"
 if grep -Eq '(SELECT|INSERT|UPDATE|DELETE).* TO "trakrf-broker"' <<<"$sql"; then
   bad "grants the broker no table"
 else

@@ -37,8 +37,8 @@ secrets:
   migrate: trakrf-migrate-credentials
   readonly: trakrf-readonly-credentials
 
-# The MQTT broker's own login: it may only call the two functions that look up an
-# org's broker login and its topics. Create its Secret first: `just mqtt-db-login`.
+# The MQTT broker's own login: it may only call the function that lists
+# the org logins and their topics. Create its Secret first: `just mqtt-db-login`.
 # Set per env by the root chart (envs.<env>.mqttOrgLogins).
 brokerLogin:
   enabled: false

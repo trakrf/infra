@@ -35,22 +35,26 @@ authSecret: trakrf-mosquitto-auth
 certSecret: trakrf-mqtt-tls
 
 # One login per org, kept in the env's database and limited to the org's topics.
-# The broker then runs Mosquitto 2.1 with the mosquitto-go-auth plugin. The service
-# logins in authSecret stay in a file, so the backend and the devices still on the
-# shared login don't depend on the database.
-# Set per env by the root chart (envs.<env>.mqttOrgLogins).
+# A sidecar copies them into the broker's files and reloads it when they change, so
+# the broker never waits for the database. The service logins in authSecret are
+# always there. Set per env by the root chart (envs.<env>.mqttOrgLogins).
 orgLogins:
   enabled: false
-  # The maintained fork. The digest covers amd64 and arm64.
-  image: ghcr.io/lhns/mosquitto-go-auth:3.7.0@sha256:208437abd3d81004016174e4490dbd08a2bb3d82c85734e645cdf5b94a349a4d
-  # How long a device keeps working through a database outage. Also how long a
-  # deleted login or changed password can go unnoticed.
-  cacheSeconds: 3600
+  image: ghcr.io/cloudnative-pg/postgresql:17.2   # for psql, as in trakrf-db's Jobs
+  # How long a new, changed or deleted login takes to reach the broker.
+  syncSeconds: 15
   db:
-    host: ""       # <cluster>-rw.<namespace>
+    host: ""       # <cluster>-r.<namespace>: any instance will do
     caSecret: ""   # CNPG's <cluster>-ca
     name: trakrf
     secret: trakrf-broker-credentials
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 64Mi
 
 # WSS listener retired by TRA-924 — Live Reads moved to a backend SSE proxy
 # (org-enforced), so nothing connects to the broker from the browser anymore.

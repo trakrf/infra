@@ -232,6 +232,8 @@ jobs:
             --set loadBalancerIP=1.2.3.4 \
             --set orgLogins.enabled=true \
             --set orgLogins.db.host=fake --set orgLogins.db.caSecret=fake
+      - name: Test the org login sync
+        run: ./scripts/test-org-login-sync.sh
 
   argocd-root:
     name: helm template argocd/root (${{ matrix.cluster }})

@@ -616,17 +616,14 @@ variable in an unquoted shell word.
 
 Stage's broker takes one login per organization from the database, limited to
 that organization's topics (`mqttOrgLogins` in `argocd/root/values.yaml`). The
-service logins stay in a file. The broker remembers each login for an hour, so:
+`org-logins` sidecar copies them into the broker's files every 15 seconds and
+reloads the broker when something changed. A reload disconnects only the devices
+whose login was deleted or got a new password.
 
-- **Database down:** devices stay connected, but the backend drops their reads, as
-  it does without org logins. If the broker restarts meanwhile, it can't start until
-  the database is back, and Kubernetes can take up to five more minutes to retry.
-  Delete the broker pod to skip that wait.
-- **Login deleted or password changed:** the old one can work for up to an hour.
-  To cut it off now, restart the broker. Every device reconnects:
-  `kubectl -n trakrf-stage rollout restart deployment/trakrf-mosquitto`
-- **Topics added to a login:** a device already refused can stay refused for an
-  hour. The same restart clears it.
+- **Database down:** the broker keeps using the last copy. If its pod is replaced
+  meanwhile, only the service logins work until the database is back.
+- **A login doesn't work:** check that the sidecar reads the database and refuses
+  no rules: `kubectl -n trakrf-stage logs deployment/trakrf-mosquitto -c org-logins`
 
 To turn this on for another environment, first run `just mqtt-db-login <env>`.
 Without its Secret the broker pod can't start.

@@ -11,7 +11,7 @@
 {{- range $env, $cfg := $.Values.envs }}
 {{- $values := printf "hostname: mqtt.%s.gke.trakrf.id\nloadBalancerIP: %s\n" $env $cfg.mqttIp }}
 {{- if $cfg.mqttOrgLogins }}
-{{- $values = printf "%sorgLogins:\n  enabled: true\n  db:\n    host: %s\n    caSecret: %s-ca\n" $values $cfg.dbHost $cfg.dbCluster.fullnameOverride }}
+{{- $values = printf "%sorgLogins:\n  enabled: true\n  db:\n    host: %s-r.%s\n    caSecret: %s-ca\n" $values $cfg.dbCluster.fullnameOverride $cfg.dbCluster.namespace $cfg.dbCluster.fullnameOverride }}
 {{- end }}
 {{- with $cfg.nodePool }}
 {{- $values = printf "%s%s\n" $values (include "trakrf.nodePoolPlacement" .) }}

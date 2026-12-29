@@ -86,6 +86,7 @@ run helm template helm/trakrf-mosquitto -f helm/trakrf-mosquitto/values.yaml -f 
 run helm template helm/trakrf-mosquitto -f helm/trakrf-mosquitto/values.yaml -f helm/trakrf-mosquitto/values-gke.yaml \
   --set hostname=mqtt.stage.gke.trakrf.id --set loadBalancerIP=1.2.3.4 \
   --set orgLogins.enabled=true --set orgLogins.db.host=fake --set orgLogins.db.caSecret=fake
+run ./scripts/test-org-login-sync.sh
 
 # --- argocd-root (job: argocd-root, matrix cluster) ---
 for k in eks aks; do
