@@ -90,6 +90,16 @@ spec:
                 TO "{{ .Values.roles.app }}";
               GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA trakrf
                 TO "{{ .Values.roles.app }}";
+              -- Take the broker's login list back: it returns every org's
+              -- password hashes, past RLS. Guarded, because a platform
+              -- migration creates the function.
+              DO $app_broker$
+              BEGIN
+                IF to_regprocedure('trakrf.mqtt_broker_logins()') IS NOT NULL THEN
+                  REVOKE EXECUTE ON FUNCTION trakrf.mqtt_broker_logins() FROM "{{ .Values.roles.app }}";
+                END IF;
+              END
+              $app_broker$;
               ALTER DEFAULT PRIVILEGES FOR ROLE "{{ .Values.roles.migrate }}" IN SCHEMA trakrf
                 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO "{{ .Values.roles.app }}";
               ALTER DEFAULT PRIVILEGES FOR ROLE "{{ .Values.roles.migrate }}" IN SCHEMA trakrf
