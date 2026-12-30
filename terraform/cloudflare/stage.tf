@@ -32,7 +32,8 @@ resource "cloudflare_zero_trust_access_policy" "stage_team" {
   decision       = "allow"
 
   include {
-    # rfidready.net is a partner's domain: they decide who has a mailbox on it.
+    # RFID Ready counts as internal, also when stage holds a prod copy. They
+    # decide who has a mailbox on rfidready.net.
     email_domain = [var.domain_name, "rfidready.net"]
   }
 }
@@ -46,8 +47,7 @@ resource "cloudflare_zero_trust_access_policy" "stage_team" {
 # is open because APP_ENV is prod. Accepted only while stage has no real data.
 # Before it holds a copy of prod's data, the origin must verify
 # Cf-Access-Jwt-Assertion, or require Authenticated Origin Pulls with our own
-# certificate. Partner access must end first too: see docs/ops.md, "Don't load
-# prod's data into stage yet".
+# certificate. See docs/ops.md, "Don't load prod's data into stage yet".
 resource "cloudflare_record" "stage" {
   zone_id = cloudflare_zone.domain.id
   name    = "stage"
