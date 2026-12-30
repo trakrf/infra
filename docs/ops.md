@@ -176,17 +176,10 @@ account can get around the Access sign-in, create their own user and organizatio
 and use the app. The origin has to check for Access first; see
 `terraform/cloudflare/stage.tf`.
 
-RFID Ready can sign in too, and a prod copy keeps real names, emails and phone
-numbers. Unless we decide partners may see that, before loading one:
-
-1. Remove `rfidready.net` from the policy in `terraform/cloudflare/stage.tf`,
-   then plan and apply.
-2. Revoke the stage app's existing tokens under Access in the Cloudflare Zero
-   Trust dashboard. Open sessions otherwise last up to 24 hours.
-3. In the same dashboard, check that the stage app's policy lists only
-   `trakrf.id`, and that the policy tester denies an RFID Ready person who has
-   signed in before. The PIN page can't show this: it says a code was sent even
-   for an address the policy refuses.
+RFID Ready counts as internal, so `@rfidready.net` addresses keep their access when
+stage holds a prod copy. That copy keeps real names, and the original emails and
+phone numbers can still be read from it. RFID Ready decides who has a mailbox on
+the domain, so ask them to close it when someone leaves.
 
 **First deploy: two Secrets are made by hand,** besides the ones from
 `just db-secrets`. Prod's values must not be used for either.
