@@ -91,7 +91,7 @@ Only prod pings:
 
 | Alert | Fires when |
 |---|---|
-| `DatabaseDown` | No Postgres instance in the namespace has been ready for 5 minutes, also when its pod is gone (`critical` in prod, `warning` elsewhere) |
+| `DatabaseDown` | No Postgres instance in the namespace was ready for more than 5 of the last 10 minutes: a crash loop, a missing pod or a dead node (`critical` in prod, `warning` elsewhere) |
 | `DatabaseDiskFilling` | The volume is over 75% full for 15 minutes (`warning`, every environment), or over 90% for 5 minutes (`critical`, prod only) |
 | `DatabaseDiskUnreported` | Postgres is up but its volume has had no disk readings for 15 minutes (always `warning`) |
 
@@ -102,8 +102,9 @@ green post at that moment does not mean the disk is fine.
 
 `api-errors-prometheusrule.yaml` posts `ApiErrorRateHigh` when more than 5% of
 the backend's responses are 5xx, with at least 10 of them in 10 minutes. On GKE
-only prod's backend is scraped. A backend that is down answers nothing, so it
-does not fire this alert.
+only prod's backend is scraped. Errors on the reader and output-device routes
+that talk to the device do not count, because an offline device causes them. A
+backend that is down answers nothing, so it does not fire this alert.
 
 The receivers are `slack_configs` aimed at Discord's Slack-compatible
 endpoint (the webhook URL with `/slack` appended), not `discord_configs`.
