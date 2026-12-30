@@ -86,6 +86,25 @@ fires again. While the backend is off the broker, no device
 goes silent. To stop the alert for a device that is not expected, set the
 scan device inactive (`is_active`); the backend then stops tracking it.
 
+`database-prometheusrule.yaml` watches the databases of every environment.
+Only prod pings:
+
+| Alert | Fires when |
+|---|---|
+| `DatabaseDown` | No Postgres instance in the namespace has been ready for 5 minutes, also when its pod is gone (`critical` in prod, `warning` elsewhere) |
+| `DatabaseDiskFilling` | The volume is over 75% full for 15 minutes (`warning`, every environment), or over 90% for 5 minutes (`critical`, prod only) |
+| `DatabaseDiskUnreported` | Postgres is up but its volume has had no disk readings for 15 minutes (always `warning`) |
+
+When a full disk stops Postgres, the volume's readings stop too. The disk
+alerts hold for 15 minutes after that, so `DatabaseDown` posts before they
+resolve. The chart's own `KubePersistentVolumeFillingUp` has no such hold: its
+green post at that moment does not mean the disk is fine.
+
+`api-errors-prometheusrule.yaml` posts `ApiErrorRateHigh` when more than 5% of
+the backend's responses are 5xx, with at least 10 of them in 10 minutes. On GKE
+only prod's backend is scraped. A backend that is down answers nothing, so it
+does not fire this alert.
+
 The receivers are `slack_configs` aimed at Discord's Slack-compatible
 endpoint (the webhook URL with `/slack` appended), not `discord_configs`.
 The prometheus-operator in this chart rejects a `discord_configs` receiver

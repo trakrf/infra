@@ -27,11 +27,13 @@ metadata:
   labels:
     app.kubernetes.io/part-of: cnpg
 spec:
+  # Prod only. values-gke.yaml keeps this from reaching the preview and stage
+  # databases.
   namespaceSelector:
-    matchNames: ["trakrf"]
+    matchNames: ["trakrf-prod"]
   selector:
     matchLabels:
-      cnpg.io/cluster: trakrf-db
+      cnpg.io/cluster: trakrf-db-prod
   podMetricsEndpoints:
     - port: metrics
       interval: 30s

@@ -1,0 +1,55 @@
+# promtool unit tests for api-errors-prometheusrule.yaml.
+# Run through ./scripts/test-prometheus-rules.sh, which extracts the rule group
+# from the PrometheusRule manifest and rewrites ../manifests/ to point at it.
+rule_files:
+  - ../manifests/api-errors-prometheusrule.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - name: one request in ten fails, spread over two routes
+    interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="trakrf-backend", namespace="trakrf-prod", pod="b-1", method="GET", route="/api/v1/assets", status="200"}'
+        values: '0+90x40'
+      - series: 'http_requests_total{job="trakrf-backend", namespace="trakrf-prod", pod="b-1", method="GET", route="/api/v1/assets", status="500"}'
+        values: '0+5x20 100x20'
+      - series: 'http_requests_total{job="trakrf-backend", namespace="trakrf-prod", pod="b-1", method="POST", route="/api/v1/tags", status="503"}'
+        values: '0+5x20 100x20'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ApiErrorRateHigh
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: ApiErrorRateHigh
+        exp_alerts:
+          - exp_labels: { severity: critical, namespace: trakrf-prod }
+            exp_annotations:
+              summary: "10% of API requests in trakrf-prod are failing"
+              description: "The backend is answering with 5xx errors. The HTTP dashboard in Grafana shows which routes; the backend log has the errors."
+      # The errors stopped at minute 20.
+      - eval_time: 35m
+        alertname: ApiErrorRateHigh
+        exp_alerts: []
+
+  - name: a few failures in a quiet hour, 4xx answers, and a low share stay quiet
+    interval: 1m
+    input_series:
+      # Half of the requests fail, but only 5 in 10 minutes.
+      - series: 'http_requests_total{job="trakrf-backend", namespace="quiet", status="200"}'
+        values: '0+0.5x40'
+      - series: 'http_requests_total{job="trakrf-backend", namespace="quiet", status="500"}'
+        values: '0+0.5x40'
+      - series: 'http_requests_total{job="trakrf-backend", namespace="client-errors", status="200"}'
+        values: '0+50x40'
+      - series: 'http_requests_total{job="trakrf-backend", namespace="client-errors", status="401"}'
+        values: '0+50x40'
+      # 4% of many.
+      - series: 'http_requests_total{job="trakrf-backend", namespace="busy", status="200"}'
+        values: '0+96x40'
+      - series: 'http_requests_total{job="trakrf-backend", namespace="busy", status="500"}'
+        values: '0+4x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: ApiErrorRateHigh
+        exp_alerts: []
