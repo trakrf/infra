@@ -180,8 +180,17 @@ curl -sk --resolve "stage.trakrf.id:443:$(kubectl -n traefik get svc traefik -o 
 ```
 
 A `certificate required` or handshake error (exit 56 or 35) is right. If you get any
-page, even `Forbidden`, don't load the data. Then clean the copy before the backend
-starts on it.
+page, even `Forbidden`, don't load the data.
+
+Also check that the break-glass address is current. These two must match; if they
+don't, run `scripts/apply-root-app.sh gke`, which applies every environment:
+
+```sh
+dig +short opsumo-austin.asuscomm.com A | tail -1
+kubectl -n trakrf-stage get middleware breakglass-allow -o jsonpath='{.spec.ipAllowList.sourceRange[0]}{"\n"}'
+```
+
+Then clean the copy before the backend starts on it.
 
 RFID Ready counts as internal, so `@rfidready.net` addresses keep their access when
 stage holds a prod copy. That copy keeps real names, and the original emails and
