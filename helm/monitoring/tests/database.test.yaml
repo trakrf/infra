@@ -1,0 +1,216 @@
+# promtool unit tests for database-prometheusrule.yaml.
+# Run through ./scripts/test-prometheus-rules.sh, which extracts the rule group
+# from the PrometheusRule manifest and rewrites ../manifests/ to point at it.
+rule_files:
+  - ../manifests/database-prometheusrule.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - name: a full disk stops prod's Postgres, and no all-clear comes before DatabaseDown
+    interval: 1m
+    input_series:
+      # 80% full, 95% from minute 30. Postgres stops at minute 60 and its
+      # volume readings stop with it.
+      - series: 'kubelet_volume_stats_available_bytes{job="kubelet", metrics_path="/metrics", namespace="trakrf-prod", persistentvolumeclaim="trakrf-db-prod-1", node="n1"}'
+        values: '20x29 5x29 stale'
+      - series: 'kubelet_volume_stats_capacity_bytes{job="kubelet", metrics_path="/metrics", namespace="trakrf-prod", persistentvolumeclaim="trakrf-db-prod-1", node="n1"}'
+        values: '100x59 stale'
+      - series: 'kube_persistentvolumeclaim_info{job="kube-state-metrics", namespace="trakrf-prod", persistentvolumeclaim="trakrf-db-prod-1", storageclass="premium-rwo-retain"}'
+        values: '1x100'
+      - series: 'kube_pod_status_ready{job="kube-state-metrics", namespace="trakrf-prod", pod="trakrf-db-prod-1", condition="true", uid="a"}'
+        values: '1x59 0x40'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: DatabaseDiskFilling
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: DatabaseDiskFilling
+        exp_alerts:
+          - exp_labels: &warn { severity: warning, namespace: trakrf-prod, persistentvolumeclaim: trakrf-db-prod-1 }
+            exp_annotations:
+              summary: "Database disk trakrf-db-prod-1 is 80% full"
+              description: &full "Postgres stops when this volume is full. Raise the env's storageSize in argocd/root/values.yaml, or find out what is growing."
+      - eval_time: 59m
+        alertname: DatabaseDiskFilling
+        exp_alerts:
+          - exp_labels: *warn
+            exp_annotations: &at95
+              summary: "Database disk trakrf-db-prod-1 is 95% full"
+              description: *full
+          - exp_labels: &crit { severity: critical, namespace: trakrf-prod, persistentvolumeclaim: trakrf-db-prod-1 }
+            exp_annotations: *at95
+      - eval_time: 59m
+        alertname: DatabaseDown
+        exp_alerts: []
+      - eval_time: 64m
+        alertname: DatabaseDown
+        exp_alerts: []
+      # Both at once: the disk alert is still held when DatabaseDown fires.
+      - eval_time: 66m
+        alertname: DatabaseDown
+        exp_alerts:
+          - exp_labels: { severity: critical, namespace: trakrf-prod }
+            exp_annotations:
+              summary: "The database in trakrf-prod is down"
+              description: "No Postgres instance was ready for more than 5 of the last 10 minutes. Known causes are a full disk and a dead node: check `kubectl get cluster,pod,pvc -n trakrf-prod`, `kubectl get nodes` and the pod's log."
+      - eval_time: 66m
+        alertname: DatabaseDiskFilling
+        exp_alerts:
+          - exp_labels: *warn
+            exp_annotations: *at95
+          - exp_labels: *crit
+            exp_annotations: *at95
+      # DatabaseDown covers the missing readings.
+      - eval_time: 90m
+        alertname: DatabaseDiskUnreported
+        exp_alerts: []
+      - eval_time: 90m
+        alertname: DatabaseDiskFilling
+        exp_alerts: []
+
+  - name: which databases count as down
+    interval: 1m
+    input_series:
+      # Preview: the pod is gone and only the volume is left. A warning.
+      - series: 'kube_persistentvolumeclaim_info{job="kube-state-metrics", namespace="trakrf-preview", persistentvolumeclaim="trakrf-db-preview-1"}'
+        values: '1x30'
+      - series: 'kube_pod_status_ready{job="kube-state-metrics", namespace="trakrf-preview", pod="trakrf-db-preview-1", condition="true"}'
+        values: '1x5 stale'
+      # Prod with a standby: one of two instances is down.
+      - series: 'kube_persistentvolumeclaim_info{job="kube-state-metrics", namespace="trakrf-prod", persistentvolumeclaim="trakrf-db-prod-1"}'
+        values: '1x30'
+      - series: 'kube_persistentvolumeclaim_info{job="kube-state-metrics", namespace="trakrf-prod", persistentvolumeclaim="trakrf-db-prod-2"}'
+        values: '1x30'
+      - series: 'kube_pod_status_ready{job="kube-state-metrics", namespace="trakrf-prod", pod="trakrf-db-prod-1", condition="true"}'
+        values: '0x30'
+      - series: 'kube_pod_status_ready{job="kube-state-metrics", namespace="trakrf-prod", pod="trakrf-db-prod-2", condition="true"}'
+        values: '1x30'
+      # Stage: out for 4 minutes, as in a node upgrade.
+      - series: 'kube_persistentvolumeclaim_info{job="kube-state-metrics", namespace="trakrf-stage", persistentvolumeclaim="trakrf-db-stage-1"}'
+        values: '1x30'
+      - series: 'kube_pod_status_ready{job="kube-state-metrics", namespace="trakrf-stage", pod="trakrf-db-stage-1", condition="true"}'
+        values: '1x5 0x3 1x20'
+      # Not a database.
+      - series: 'kube_persistentvolumeclaim_info{job="kube-state-metrics", namespace="monitoring", persistentvolumeclaim="kube-prometheus-stack-grafana"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: DatabaseDown
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: DatabaseDown
+        exp_alerts: &previewdown
+          - exp_labels: { severity: warning, namespace: trakrf-preview }
+            exp_annotations:
+              summary: "The database in trakrf-preview is down"
+              description: "No Postgres instance was ready for more than 5 of the last 10 minutes. Known causes are a full disk and a dead node: check `kubectl get cluster,pod,pvc -n trakrf-preview`, `kubectl get nodes` and the pod's log."
+      - eval_time: 30m
+        alertname: DatabaseDown
+        exp_alerts: *previewdown
+
+  - name: outside prod a nearly full disk is one warning, and other volumes are ignored
+    interval: 1m
+    input_series:
+      - series: 'kubelet_volume_stats_available_bytes{job="kubelet", metrics_path="/metrics", namespace="trakrf-preview", persistentvolumeclaim="trakrf-db-preview-1"}'
+        values: '5x30'
+      - series: 'kubelet_volume_stats_capacity_bytes{job="kubelet", metrics_path="/metrics", namespace="trakrf-preview", persistentvolumeclaim="trakrf-db-preview-1"}'
+        values: '100x30'
+      - series: 'kubelet_volume_stats_available_bytes{job="kubelet", metrics_path="/metrics", namespace="trakrf-prod", persistentvolumeclaim="trakrf-db-prod-1"}'
+        values: '30x30'
+      - series: 'kubelet_volume_stats_capacity_bytes{job="kubelet", metrics_path="/metrics", namespace="trakrf-prod", persistentvolumeclaim="trakrf-db-prod-1"}'
+        values: '100x30'
+      - series: 'kubelet_volume_stats_available_bytes{job="kubelet", metrics_path="/metrics", namespace="monitoring", persistentvolumeclaim="prometheus-db"}'
+        values: '5x30'
+      - series: 'kubelet_volume_stats_capacity_bytes{job="kubelet", metrics_path="/metrics", namespace="monitoring", persistentvolumeclaim="prometheus-db"}'
+        values: '100x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: DatabaseDiskFilling
+        exp_alerts:
+          - exp_labels: { severity: warning, namespace: trakrf-preview, persistentvolumeclaim: trakrf-db-preview-1 }
+            exp_annotations:
+              summary: "Database disk trakrf-db-preview-1 is 95% full"
+              description: *full
+
+  - name: a database that is up but has no disk readings
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_status_ready{job="kube-state-metrics", namespace="trakrf-prod", pod="trakrf-db-prod-1", condition="true"}'
+        values: '1x30'
+      - series: 'kube_pod_status_ready{job="kube-state-metrics", namespace="trakrf-preview", pod="trakrf-db-preview-1", condition="true"}'
+        values: '1x30'
+      - series: 'kubelet_volume_stats_available_bytes{job="kubelet", metrics_path="/metrics", namespace="trakrf-preview", persistentvolumeclaim="trakrf-db-preview-1"}'
+        values: '50x30'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: DatabaseDiskUnreported
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: DatabaseDiskUnreported
+        exp_alerts:
+          - exp_labels: { severity: warning, namespace: trakrf-prod, persistentvolumeclaim: trakrf-db-prod-1 }
+            exp_annotations:
+              summary: "No disk readings for database volume trakrf-db-prod-1"
+              description: "The database in trakrf-prod is up, but its disk use has not been reported for 15 minutes, so a full disk would give no alert."
+
+  - name: a dead node, where the container still reads as ready
+    interval: 1m
+    input_series:
+      - series: 'kube_persistentvolumeclaim_info{job="kube-state-metrics", namespace="trakrf-prod", persistentvolumeclaim="trakrf-db-prod-1"}'
+        values: '1x40'
+      - series: 'kube_pod_container_status_ready{job="kube-state-metrics", namespace="trakrf-prod", pod="trakrf-db-prod-1", container="postgres"}'
+        values: '1x40'
+      - series: 'kube_pod_status_ready{job="kube-state-metrics", namespace="trakrf-prod", pod="trakrf-db-prod-1", condition="true"}'
+        values: '1x9 0x30'
+      - series: 'kube_pod_status_ready{job="kube-state-metrics", namespace="trakrf-prod", pod="trakrf-db-prod-1", condition="false"}'
+        values: '0x40'
+      - series: 'kube_pod_status_ready{job="kube-state-metrics", namespace="trakrf-prod", pod="trakrf-db-prod-1", condition="unknown"}'
+        values: '0x9 1x30'
+      # The kubelet's volume readings stop with the node.
+      - series: 'kubelet_volume_stats_available_bytes{job="kubelet", metrics_path="/metrics", namespace="trakrf-prod", persistentvolumeclaim="trakrf-db-prod-1"}'
+        values: '50x9 stale'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: DatabaseDown
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: DatabaseDown
+        exp_alerts: &proddown
+          - exp_labels: { severity: critical, namespace: trakrf-prod }
+            exp_annotations:
+              summary: "The database in trakrf-prod is down"
+              description: "No Postgres instance was ready for more than 5 of the last 10 minutes. Known causes are a full disk and a dead node: check `kubectl get cluster,pod,pvc -n trakrf-prod`, `kubectl get nodes` and the pod's log."
+      # It does not claim that the database is up.
+      - eval_time: 38m
+        alertname: DatabaseDiskUnreported
+        exp_alerts: []
+
+  - name: a crash loop that is ready for a minute between crashes, then recovers
+    interval: 1m
+    input_series:
+      - series: 'kube_persistentvolumeclaim_info{job="kube-state-metrics", namespace="trakrf-prod", persistentvolumeclaim="trakrf-db-prod-1"}'
+        values: '1x80'
+      # Ready one minute in four from minute 10, and for good from minute 42.
+      - series: 'kube_pod_status_ready{job="kube-state-metrics", namespace="trakrf-prod", pod="trakrf-db-prod-1", condition="true"}'
+        values: '1x9 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 1x38'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: DatabaseDown
+        exp_alerts: []
+      # Still firing in a crash and in a ready minute.
+      - eval_time: 20m
+        alertname: DatabaseDown
+        exp_alerts: *proddown
+      - eval_time: 21m
+        alertname: DatabaseDown
+        exp_alerts: *proddown
+      - eval_time: 33m
+        alertname: DatabaseDown
+        exp_alerts: *proddown
+      - eval_time: 41m
+        alertname: DatabaseDown
+        exp_alerts: *proddown
+      - eval_time: 60m
+        alertname: DatabaseDown
+        exp_alerts: []

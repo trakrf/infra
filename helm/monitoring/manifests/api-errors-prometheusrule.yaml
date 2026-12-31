@@ -1,0 +1,39 @@
+# helm/monitoring/manifests/api-errors-prometheusrule.yaml
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: trakrf-api-errors
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: trakrf
+spec:
+  groups:
+    - name: trakrf-api-errors
+      rules:
+        # More than 5% of the backend's responses are server errors. The floor
+        # of 10 errors in 10m keeps one failed request in a quiet hour from
+        # paging. The backend does not count its health probes or streams.
+        # The routes that talk to a reader or an output device are left out of the
+        # errors: they answer 502 or 504 when the device does not reply, and the
+        # app polls reader-software during an update, so one offline reader
+        # could page. The cost: a real fault on those routes gives no alert.
+        # A backend that is down answers nothing and gives no alert here; the
+        # uptime check outside the cluster covers that.
+        # On GKE only prod is scraped (values-gke.yaml). The warning applies to
+        # any other namespace if that changes.
+        - alert: ApiErrorRateHigh
+          expr: |-
+            (
+              sum by (namespace) (increase(http_requests_total{job="trakrf-backend", status=~"5..", route!~".*/reader-(config|software)(/.*)?|.*/output-devices/[^/]+/(test|reset)"}[10m]))
+              /
+              sum by (namespace) (increase(http_requests_total{job="trakrf-backend"}[10m]))
+            ) > 0.05
+            and on (namespace)
+            sum by (namespace) (increase(http_requests_total{job="trakrf-backend", status=~"5..", route!~".*/reader-(config|software)(/.*)?|.*/output-devices/[^/]+/(test|reset)"}[10m])) >= 10
+          for: 5m
+          labels:
+            severity: '{{ if eq $labels.namespace "trakrf-prod" }}critical{{ else }}warning{{ end }}'
+          annotations:
+            summary: "{{ $value | humanizePercentage }} of API requests in {{ $labels.namespace }} are failing"
+            description: "The backend is answering with 5xx errors. The HTTP dashboard in Grafana shows which routes; the backend log has the errors."

@@ -1,0 +1,112 @@
+# helm/monitoring/manifests/database-prometheusrule.yaml
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: trakrf-database
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: trakrf
+spec:
+  groups:
+    # CNPG gives an instance's pod and its volume claim the same name:
+    # <cluster>-<number>, such as trakrf-db-prod-1. The rules below match on
+    # that. They use kube-state-metrics and the kubelet, which report every
+    # namespace, because Prometheus does not scrape the preview and stage
+    # databases themselves (values-gke.yaml).
+    - name: trakrf-database
+      rules:
+        # A namespace has a database volume but no Postgres that is ready. It
+        # starts from the volume claim, which outlives the pod, so it fires for
+        # a crash loop, a pod that cannot start and a pod that is gone.
+        # It reads the pod's Ready condition, not the container's ready status:
+        # only the kubelet updates the container status, so on a dead node that
+        # stays at ready, while Kubernetes sets the pod's condition to not ready.
+        # One alert per namespace: with a standby, losing one of two instances
+        # does not fire while the other is ready.
+        # It counts the minutes without a ready instance, more than 5 of the
+        # last 10, instead of using `for`: a Postgres that is briefly ready
+        # between crashes would restart a `for` each time. A node upgrade has
+        # kept the database out for 3.5m, which stays under the limit.
+        # keep_firing_for holds the alert when a crash loop hovers around the
+        # limit. The cost: a resolved message is about 10m late.
+        - alert: DatabaseDown
+          expr: |-
+            count_over_time(
+              (
+                count by (namespace) (
+                  kube_persistentvolumeclaim_info{job="kube-state-metrics", persistentvolumeclaim=~"trakrf-db-.+-[0-9]+"}
+                )
+                unless on (namespace)
+                (
+                  max by (namespace) (
+                    kube_pod_status_ready{job="kube-state-metrics", condition="true", pod=~"trakrf-db-.+-[0-9]+"}
+                  ) == 1
+                )
+              )[10m:1m]
+            ) > 5
+          keep_firing_for: 5m
+          labels:
+            severity: '{{ if eq $labels.namespace "trakrf-prod" }}critical{{ else }}warning{{ end }}'
+          annotations:
+            summary: "The database in {{ $labels.namespace }} is down"
+            description: "No Postgres instance was ready for more than 5 of the last 10 minutes. Known causes are a full disk and a dead node: check `kubectl get cluster,pod,pvc -n {{ $labels.namespace }}`, `kubectl get nodes` and the pod's log."
+
+        # The chart's KubePersistentVolumeFillingUp stays as a backstop, but it
+        # is late for a database: critical at 3% free, warning only if the
+        # volume is also predicted to fill within 4 days.
+        # A stopped Postgres takes the volume's readings with it.
+        # keep_firing_for holds these alerts until DatabaseDown has fired, so
+        # Discord does not get an all-clear while the database is going down.
+        - alert: DatabaseDiskFilling
+          expr: |-
+            max by (namespace, persistentvolumeclaim) (
+              1 -
+              kubelet_volume_stats_available_bytes{job="kubelet", metrics_path="/metrics", persistentvolumeclaim=~"trakrf-db-.+-[0-9]+"}
+              /
+              kubelet_volume_stats_capacity_bytes{job="kubelet", metrics_path="/metrics", persistentvolumeclaim=~"trakrf-db-.+-[0-9]+"}
+            ) > 0.75
+          for: 15m
+          keep_firing_for: 15m
+          labels:
+            severity: warning
+          annotations: &disk_text
+            summary: "Database disk {{ $labels.persistentvolumeclaim }} is {{ $value | humanizePercentage }} full"
+            description: "Postgres stops when this volume is full. Raise the env's storageSize in argocd/root/values.yaml, or find out what is growing."
+        # Prod only: elsewhere this would be a second copy of the warning. In
+        # prod, the chart's inhibit rule mutes the warning while this fires.
+        - alert: DatabaseDiskFilling
+          expr: |-
+            max by (namespace, persistentvolumeclaim) (
+              1 -
+              kubelet_volume_stats_available_bytes{job="kubelet", metrics_path="/metrics", namespace="trakrf-prod", persistentvolumeclaim=~"trakrf-db-.+-[0-9]+"}
+              /
+              kubelet_volume_stats_capacity_bytes{job="kubelet", metrics_path="/metrics", namespace="trakrf-prod", persistentvolumeclaim=~"trakrf-db-.+-[0-9]+"}
+            ) > 0.9
+          for: 5m
+          keep_firing_for: 15m
+          labels:
+            severity: critical
+          annotations: *disk_text
+
+        # Postgres is ready but the kubelet reports nothing for its volume, so
+        # the disk alerts cannot fire. While the database is down this stays
+        # quiet: DatabaseDown covers that, a dead node included.
+        - alert: DatabaseDiskUnreported
+          expr: |-
+            (
+              max by (namespace, persistentvolumeclaim) (
+                label_replace(
+                  kube_pod_status_ready{job="kube-state-metrics", condition="true", pod=~"trakrf-db-.+-[0-9]+"},
+                  "persistentvolumeclaim", "$1", "pod", "(.+)"
+                )
+              ) == 1
+            )
+            unless on (namespace, persistentvolumeclaim)
+            kubelet_volume_stats_available_bytes{job="kubelet", metrics_path="/metrics"}
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "No disk readings for database volume {{ $labels.persistentvolumeclaim }}"
+            description: "The database in {{ $labels.namespace }} is up, but its disk use has not been reported for 15 minutes, so a full disk would give no alert."
