@@ -40,9 +40,8 @@ done
 # addresses alone don't prove the request passed the Access sign-in. Rendered from
 # the root chart, so a value lost on the way to the child chart fails here.
 if root="$(helm template t argocd/root --set cluster=gke --set originPullCaPem=test-ca 2>&1)"; then
-  while IFS='|' read -r verdict name; do
-    if [ "$verdict" = ok ]; then ok "$name"; else bad "$name"; fi
-  done < <(python3 - 3<<<"$root" <<'PY'
+  # Captured first: a crash in here would otherwise print no failure and pass.
+  checks="$(python3 - 3<<<"$root" <<'PY'
 import base64, os, subprocess, yaml
 
 def check(good, name):
@@ -67,7 +66,11 @@ for env in ("stage", "preview", "prod"):
         ca = docs["Secret", auth["secretNames"][0]]["data"]["ca.crt"]
         check(base64.b64decode(ca) == b"test-ca", "stage: it is checked against the CA passed in")
 PY
-)
+)" || bad "origin certificate checks crashed"
+  while IFS='|' read -r verdict name; do
+    [ -n "$verdict" ] || continue
+    if [ "$verdict" = ok ]; then ok "$name"; else bad "$name"; fi
+  done <<<"$checks"
 else
   bad "gke: root chart renders with a CA: $root"
 fi
