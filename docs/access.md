@@ -262,6 +262,7 @@ Revoking is enough; nothing needs rotating.
 | Read-only broker password (`MOSQUITTO_READONLY_PASSWORD`) | Yes | New value in `.env.local` and 1Password, then `just mosquitto-secrets`. Leave `MOSQUITTO_PASSWORD` unchanged, or every device drops off (§5.3). | Reloader restarts the broker and the backend; devices reconnect. |
 | Backend broker passwords (`MOSQUITTO_BACKEND_PASSWORD_*`) | Preview's only | New value in `.env.local`, then `just mosquitto-secrets`. Leave `MOSQUITTO_PASSWORD` unchanged, as above. | Reloader restarts both brokers and, where the backend uses its own login, the backend; devices reconnect. |
 | Cloudflare origin certificate | **Yes, today** (§5.5) | Re-mint in `terraform/cloudflare` with `tofu apply -replace=tls_private_key.origin_ca` (from the main checkout), then `just origin-cert-secret`. **TODO:** verify. | None expected; Traefik picks up the new Secret. |
+| Stage's origin-pull client certificate | No | `tofu apply -replace=tls_private_key.stage_pull_client` in `terraform/cloudflare` (from the main checkout). The CA stays, so the cluster needs nothing. **TODO:** verify. | None expected. |
 | Alertmanager webhook | No | New webhook URL in `.env.local`, then `just alertmanager-secrets`. | None; Alertmanager re-reads the file. |
 | `JWT_SECRET` | Preview's only | New random value in the `trakrf-backend` Secret by `kubectl`; update the vault copy. | Every user is signed out. |
 | ArgoCD `admin` password | No | **TODO:** document. | |

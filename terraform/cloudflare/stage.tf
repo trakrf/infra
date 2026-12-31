@@ -41,13 +41,8 @@ resource "cloudflare_zero_trust_access_policy" "stage_team" {
 # Must stay proxied: a grey record would skip Access. The origin accepts only
 # Cloudflare's addresses (cloudflare-allow in argocd/root), the same as prod.
 #
-# LIMIT: every Cloudflare customer shares those addresses, and the origin does not
-# check the Access token. So someone with another Cloudflare account can reach the
-# whole app without passing Access, and sign up for an account of their own: signup
-# is open because APP_ENV is prod. Accepted only while stage has no real data.
-# Before it holds a copy of prod's data, the origin must verify
-# Cf-Access-Jwt-Assertion, or require Authenticated Origin Pulls with our own
-# certificate. See docs/ops.md, "Don't load prod's data into stage yet".
+# Every Cloudflare customer shares those addresses, so the origin also requires
+# our own client certificate: see stage-origin-pull.tf.
 resource "cloudflare_record" "stage" {
   zone_id = cloudflare_zone.domain.id
   name    = "stage"

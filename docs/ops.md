@@ -171,10 +171,17 @@ sign in with your `@trakrf.id` or `@rfidready.net` address and the PIN mailed to
 it. It has no email or SMS keys, but it does call any webhooks its database
 lists. Don't run load tests on it.
 
-**Don't load prod's data into stage yet.** Someone with their own Cloudflare
-account can get around the Access sign-in, create their own user and organization,
-and use the app. The origin has to check for Access first; see
-`terraform/cloudflare/stage.tf`.
+**Before you load prod's data into stage,** check that nobody can get around the
+Access sign-in. Stage must refuse a connection without our own client certificate
+(`terraform/cloudflare/stage-origin-pull.tf`):
+
+```sh
+curl -sk --resolve "stage.trakrf.id:443:$(kubectl -n traefik get svc traefik -o jsonpath='{.status.loadBalancer.ingress[0].ip}')" https://stage.trakrf.id/; echo "exit $?"
+```
+
+A `certificate required` or handshake error (exit 56 or 35) is right. If you get any
+page, even `Forbidden`, don't load the data. Then clean the copy before the backend
+starts on it.
 
 RFID Ready counts as internal, so `@rfidready.net` addresses keep their access when
 stage holds a prod copy. That copy keeps real names, and the original emails and

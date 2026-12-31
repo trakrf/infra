@@ -50,6 +50,7 @@ ingress:
   #       - name: default-chain
   #         namespace: traefik
   #       - name: breakglass-allow
+  #     clientCaPem: ""   # set → the host requires a client certificate from this CA
   middlewares:
     breakglass:
       enabled: false

@@ -29,6 +29,12 @@ output "cloudflare_ipv6_cidrs" {
   value = data.cloudflare_ip_ranges.this.ipv6_cidr_blocks
 }
 
+# CA that signs Cloudflare's client certificate for stage (stage-origin-pull.tf).
+# Public. Consumed by scripts/apply-root-app.sh.
+output "stage_origin_pull_ca_pem" {
+  value = tls_self_signed_cert.stage_pull_ca.cert_pem
+}
+
 # Cloudflare Tunnel connector token for the edge demo box (TRA-957).
 # Consumed by `just tunnel-token` → platform/deploy/edge/.env (TUNNEL_TOKEN).
 output "demo_tunnel_token" {

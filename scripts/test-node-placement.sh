@@ -49,7 +49,8 @@ def helm(chart, values, *extra):
 def root(storage_class):
     return helm("argocd/root", ENV % storage_class, "--set", "cluster=gke", "--set", "cnpgBackupBucket=b",
                 "--set", "cnpgBackupsGcpServiceAccountEmail=a@example.test", "--set", "envs.prod.mqttIp=192.0.2.2",
-                "--set", "envs.stage.mqttIp=192.0.2.3")
+                "--set", "envs.stage.mqttIp=192.0.2.3",
+                "--set", "originPullCaPem=test-ca")
 
 def placements(app):
     src = app["spec"]["source"]

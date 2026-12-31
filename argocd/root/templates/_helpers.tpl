@@ -93,6 +93,8 @@ spec:
     breakglassSourceCidr      — root values pass-through
     cloudflareIpv4Cidrs       — root values pass-through (list)
     cloudflareIpv6Cidrs       — root values pass-through (list)
+    originPullCaPem           — CA for the public route's client certificate;
+                                empty → the route asks for none
 */}}
 {{- define "trakrf-backend.ingressValues" -}}
 ingress:
@@ -139,6 +141,9 @@ ingress:
         - name: default-chain
           namespace: traefik
         - name: cloudflare-allow
+      {{- with .originPullCaPem }}
+      clientCaPem: {{ . | quote }}
+      {{- end }}
     {{- end }}
   middlewares:
     breakglass:

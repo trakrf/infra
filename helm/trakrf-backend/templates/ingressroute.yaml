@@ -27,5 +27,35 @@ spec:
           port: {{ $.Values.service.port }}
   tls:
     secretName: {{ .secretName }}
+    {{- if .clientCaPem }}
+    options:
+      name: {{ include "trakrf-backend.fullname" $ }}-{{ .name }}
+    {{- end }}
+{{- if .clientCaPem }}
+---
+# Refuses any connection to this host without a client certificate from this CA.
+# A request that names another host in the TLS handshake gets a 421 from Traefik.
+apiVersion: traefik.io/v1alpha1
+kind: TLSOption
+metadata:
+  name: {{ include "trakrf-backend.fullname" $ }}-{{ .name }}
+  labels:
+    {{- include "trakrf-backend.labels" $ | nindent 4 }}
+spec:
+  clientAuth:
+    secretNames:
+      - {{ include "trakrf-backend.fullname" $ }}-{{ .name }}-client-ca
+    clientAuthType: RequireAndVerifyClientCert
+---
+# The CA certificate only, which is public. Traefik reads it from a Secret.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "trakrf-backend.fullname" $ }}-{{ .name }}-client-ca
+  labels:
+    {{- include "trakrf-backend.labels" $ | nindent 4 }}
+data:
+  ca.crt: {{ .clientCaPem | b64enc }}
+{{- end }}
 {{- end }}
 {{- end }}
