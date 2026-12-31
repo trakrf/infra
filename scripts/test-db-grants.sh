@@ -226,6 +226,24 @@ while IFS='|' read -r verdict name; do
   if [ "$verdict" = ok ]; then ok "$name"; else bad "$name"; fi
 done < <(kube_expanded_checks <(printf '%s' "$sql"))
 
+# The blanket function grant hands the app role the broker's login list on every
+# run, and that function returns every org's hashes past RLS. The revoke must
+# come after it, in every env: preview and prod run this Job with the broker
+# login off.
+echo "broker login list is taken back from the app role (gke):"
+for enabled in false true; do
+  sql=$(render gke --set brokerLogin.enabled=$enabled 2>&1)
+  blanket=$(grep -n 'GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA trakrf' <<<"$sql" | tail -1 | cut -d: -f1)
+  guard=$(grep -n 'DO \$app_broker\$' <<<"$sql" | tail -1 | cut -d: -f1)
+  revoke=$(grep -n 'REVOKE EXECUTE ON FUNCTION trakrf\.mqtt_broker_logins() FROM "trakrf-app"' <<<"$sql" | tail -1 | cut -d: -f1)
+  if [ -n "$blanket" ] && [ -n "$guard" ] && [ -n "$revoke" ] \
+     && [ "$guard" -gt "$blanket" ] && [ "$revoke" -gt "$guard" ]; then
+    ok "after the blanket grant (brokerLogin.enabled=$enabled)"
+  else
+    bad "after the blanket grant (brokerLogin.enabled=$enabled; blanket=$blanket guard=$guard revoke=$revoke)"
+  fi
+done
+
 # gcp-dev namespace access (GKE Google Groups for RBAC). Only the gke overlay
 # names a group; the others must render no RBAC at all.
 echo "dev access RBAC (gke):"
