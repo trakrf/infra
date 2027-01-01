@@ -109,6 +109,7 @@ esac
 BREAKGLASS_CIDR=""
 CF_IPV4_JSON="[]"
 CF_IPV6_JSON="[]"
+ORIGIN_PULL_CA_JSON='""'
 if [[ "$CLUSTER" == "gke" ]]; then
   # Break-glass CIDR: resolve home dyn DNS at apply time. Fail loud rather
   # than deploy an empty allowlist (which would still pass schema validation
@@ -125,6 +126,8 @@ if [[ "$CLUSTER" == "gke" ]]; then
   # the Origin Cert. JSON arrays get spliced into helm --set-json below.
   CF_IPV4_JSON=$(tofu -chdir=terraform/cloudflare output -json cloudflare_ipv4_cidrs)
   CF_IPV6_JSON=$(tofu -chdir=terraform/cloudflare output -json cloudflare_ipv6_cidrs)
+  # Fails here, before anything changes, if terraform/cloudflare isn't applied yet.
+  ORIGIN_PULL_CA_JSON=$(tofu -chdir=terraform/cloudflare output -json stage_origin_pull_ca_pem)
 fi
 # --------------------------------------------------------------------
 
@@ -159,6 +162,7 @@ helm upgrade --install trakrf-root argocd/root \
   --set breakglassSourceCidr="$BREAKGLASS_CIDR" \
   --set-json cloudflareIpv4Cidrs="$CF_IPV4_JSON" \
   --set-json cloudflareIpv6Cidrs="$CF_IPV6_JSON" \
+  --set-json originPullCaPem="$ORIGIN_PULL_CA_JSON" \
   "${EXTRA_ARGS[@]}"
 
 echo

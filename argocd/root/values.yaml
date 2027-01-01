@@ -113,6 +113,13 @@ namespaces:
 #                                Also sets the backend's NOTIFICATION_PUBLIC_URL to
 #                                https://<this host>. Takes effect only on the next
 #                                apply-root-app.sh.
+# originPull                   — true: the public host only accepts connections that
+#                                carry our own client certificate, which Cloudflare
+#                                presents (terraform/cloudflare/stage-origin-pull.tf,
+#                                written for stage only). Also drops the direct
+#                                app.<env>.gke.trakrf.id route, which would skip
+#                                that. Takes effect only on the next
+#                                apply-root-app.sh.
 # gkeOnly                      — true skips this env on every cluster but GKE.
 # nodePool                     — GKE node pool for this env's backend and broker.
 #                                Only "nonprod" exists, and it is spot: never set
@@ -220,6 +227,7 @@ envs:
     dbHost: trakrf-db-stage-rw.trakrf-stage
     ingressEnabled: true
     appTrakrfIdHost: stage.trakrf.id
+    originPull: true
     mqttIp: ""
     mqttEnabled: true
     mqttBackendOwnLogin: false
@@ -277,5 +285,7 @@ cnpgBackupsGcpServiceAccountEmail: ""
 # cloudflareIpv{4,6}Cidrs: pulled from terraform/cloudflare outputs that wrap
 #   the cloudflare_ip_ranges data source.
 breakglassSourceCidr: ""
+# originPullCaPem: the CA behind envs.<env>.originPull, from terraform/cloudflare.
+originPullCaPem: ""
 cloudflareIpv4Cidrs: []
 cloudflareIpv6Cidrs: []

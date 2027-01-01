@@ -1369,13 +1369,17 @@ verify-drift-check ENV:
     ns="trakrf-{{ ENV }}"
     app="trakrf-backend-{{ ENV }}"
     case "{{ ENV }}" in
-      preview) host=app.preview.trakrf.id ;;
-      # stage.trakrf.id answers curl with the Access login page. This one works
-      # only from the breakglass address.
-      stage)   host=app.stage.gke.trakrf.id ;;
-      prod)    host=app.trakrf.id ;;
+      preview) url=https://app.preview.trakrf.id ;;
+      # stage.trakrf.id answers curl with the Access login page, so go to the pod.
+      stage)
+        web=$(kubectl -n "$ns" get pod -l app.kubernetes.io/name=trakrf-backend \
+          --field-selector status.phase=Running -o jsonpath='{.items[0].metadata.name}')
+        trap port_forward_stop EXIT
+        port_forward_start "$ns" "$web" 8080
+        url=http://127.0.0.1:$PF_PORT ;;
+      prod)    url=https://app.trakrf.id ;;
     esac
-    confirm_prod "{{ ENV }}" "stage schema drift on $host (lowers the migration ledger version for a few seconds)"
+    confirm_prod "{{ ENV }}" "stage schema drift on $url (lowers the migration ledger version for a few seconds)"
 
     pod=$(cnpg_primary_pod "$ns")
     fail=0
@@ -1388,7 +1392,7 @@ verify-drift-check ENV:
     # the run before the restore trap is even installed.
     code() {
       curl -s -o /dev/null -w '%{http_code}' --max-time 10 \
-        "https://${host}/$1" 2>/dev/null || echo 000
+        "$url/$1" 2>/dev/null || echo 000
     }
 
     # ledger <column> — one value, format-independent. db_psql takes no psql
@@ -1403,7 +1407,7 @@ verify-drift-check ENV:
     # Preflight. Staging drift against an app that is already unhealthy
     # produces a result nobody can read, so establish the baseline first —
     # while nothing has been mutated and backing out costs nothing.
-    echo "Preflight ($host):"
+    echo "Preflight ($url):"
     before=$(code health)
     if [ "$before" = "200" ]; then ok "/health is 200 before we touch anything"
     else bad "/health is 200 before we touch anything (got $before)"; fi
@@ -1452,7 +1456,7 @@ verify-drift-check ENV:
       return 1
     }
     trap 'restore || true; exit 130' INT TERM
-    trap 'restore || true' EXIT
+    trap 'restore || true; port_forward_stop' EXIT
 
     echo "Suspending automated sync on $app..."
     argocd_automated_set "$app" null >/dev/null
@@ -1462,7 +1466,7 @@ verify-drift-check ENV:
       "UPDATE trakrf.schema_migrations SET version = $behind" >/dev/null
 
     h=$(code health); z=$(code healthz); r=$(code readyz)
-    body=$(curl -s --max-time 10 "https://${host}/health.json" 2>/dev/null || true)
+    body=$(curl -s --max-time 10 "$url/health.json" 2>/dev/null || true)
 
     [ "$h" = "503" ] && ok "/health  503 while behind" || bad "/health  503 while behind (got $h)"
     [ "$z" = "200" ] && ok "/healthz 200 while behind — pod not restarted" \
@@ -1479,7 +1483,8 @@ verify-drift-check ENV:
     esac
 
     echo "Restoring (-> $version) and re-enabling sync:"
-    trap - EXIT INT TERM
+    trap port_forward_stop EXIT
+    trap - INT TERM
     restore
 
     after=$(code health)

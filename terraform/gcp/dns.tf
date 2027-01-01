@@ -117,7 +117,7 @@ resource "google_dns_record_set" "db_preview" {
 # (RFC 4592) so it covers `mqtt.gke.trakrf.id` etc. but not two-label hosts
 # like `app.preview.gke.trakrf.id`. Explicit records bridge the gap. Same
 # Traefik LB IP as the apex/wildcard — IngressRoute Host matching does the
-# per-env routing.
+# per-env routing. Stage has none: its only way in is stage.trakrf.id.
 resource "google_dns_record_set" "app_preview_gke" {
   managed_zone = google_dns_managed_zone.gke_trakrf_id.name
   name         = "app.preview.${google_dns_managed_zone.gke_trakrf_id.dns_name}"
@@ -129,14 +129,6 @@ resource "google_dns_record_set" "app_preview_gke" {
 resource "google_dns_record_set" "app_prod_gke" {
   managed_zone = google_dns_managed_zone.gke_trakrf_id.name
   name         = "app.prod.${google_dns_managed_zone.gke_trakrf_id.dns_name}"
-  type         = "A"
-  ttl          = 300
-  rrdatas      = [google_compute_address.traefik.address]
-}
-
-resource "google_dns_record_set" "app_stage_gke" {
-  managed_zone = google_dns_managed_zone.gke_trakrf_id.name
-  name         = "app.stage.${google_dns_managed_zone.gke_trakrf_id.dns_name}"
   type         = "A"
   ttl          = 300
   rrdatas      = [google_compute_address.traefik.address]

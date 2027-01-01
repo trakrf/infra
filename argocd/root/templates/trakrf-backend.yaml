@@ -81,12 +81,19 @@
 {{- end }}
 {{- $ingress := "ingress:\n  enabled: false\n" }}
 {{- if $cfg.ingressEnabled }}
+{{- /* Fail the render, not the lock: without the CA the route would accept
+       anyone behind a Cloudflare address. */ -}}
+{{- $originPullCaPem := "" }}
+{{- if $cfg.originPull }}
+{{- $originPullCaPem = required (printf "envs.%s.originPull needs originPullCaPem: run scripts/apply-root-app.sh" $env) $.Values.originPullCaPem }}
+{{- end }}
 {{- $ingressCtx := dict
       "env" $env
       "appTrakrfIdHost" $cfg.appTrakrfIdHost
       "breakglassSourceCidr" $.Values.breakglassSourceCidr
       "cloudflareIpv4Cidrs" $.Values.cloudflareIpv4Cidrs
-      "cloudflareIpv6Cidrs" $.Values.cloudflareIpv6Cidrs }}
+      "cloudflareIpv6Cidrs" $.Values.cloudflareIpv6Cidrs
+      "originPullCaPem" $originPullCaPem }}
 {{- $ingress = include "trakrf-backend.ingressValues" $ingressCtx }}
 {{- end }}
 {{- $values := printf "%s%s" $base $ingress }}
