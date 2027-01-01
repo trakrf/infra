@@ -53,11 +53,14 @@ for env in ("stage", "preview", "prod"):
     out = subprocess.run(["helm", "template", "t", "helm/trakrf-backend", "-f", "helm/trakrf-backend/values-gke.yaml", "-f", "-"],
                          input=values, capture_output=True, text=True, check=True).stdout
     docs = {(d["kind"], d["metadata"]["name"]): d for d in yaml.safe_load_all(out) if d}
+    hosts = {r["match"].split("`")[1] for (k, _), d in docs.items() if k == "IngressRoute" for r in d["spec"]["routes"]}
     locked = {n for (k, n), d in docs.items() if k == "IngressRoute" and "options" in d["spec"]["tls"]}
     if env != "stage":
         check(not locked, f"{env}: no host asks for a client certificate")
+        check(f"app.{env}.gke.trakrf.id" in hosts, f"{env}: keeps its direct host")
         continue
-    check(len(locked) == 1, "stage: only the public host asks for a client certificate")
+    check(hosts == {"stage.trakrf.id"}, "stage: stage.trakrf.id is the only way in")
+    check(len(locked) == 1, "stage: that host asks for a client certificate")
     for n in locked:
         route = docs["IngressRoute", n]["spec"]
         check("stage.trakrf.id" in route["routes"][0]["match"], "stage: that host is stage.trakrf.id")

@@ -116,8 +116,10 @@ namespaces:
 # originPull                   — true: the public host only accepts connections that
 #                                carry our own client certificate, which Cloudflare
 #                                presents (terraform/cloudflare/stage-origin-pull.tf,
-#                                written for stage only). Takes effect only on the
-#                                next apply-root-app.sh.
+#                                written for stage only). Also drops the direct
+#                                app.<env>.gke.trakrf.id route, which would skip
+#                                that. Takes effect only on the next
+#                                apply-root-app.sh.
 # gkeOnly                      — true skips this env on every cluster but GKE.
 # nodePool                     — GKE node pool for this env's backend and broker.
 #                                Only "nonprod" exists, and it is spot: never set

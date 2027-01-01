@@ -78,12 +78,12 @@ spec:
 {{/*
   trakrf-backend.ingressValues — YAML block injected into a trakrf-backend
   Application's inline helm.values. Renders the GKE-direct route
-  `app.<env>.gke.trakrf.id` (always when ingress is on) and optionally the
+  `app.<env>.gke.trakrf.id` (unless originPullCaPem is set) and optionally the
   public CF-orange route at .appTrakrfIdHost (emitted when non-empty).
   The public host is an explicit per-env value, NOT derived from the env slug:
   preview is the two-label `app.preview.trakrf.id`, prod is the apex
-  `app.trakrf.id`. Both breakglass + cloudflare IPAllowList middlewares are
-  always emitted (gke-direct uses breakglass; the public route uses cloudflare).
+  `app.trakrf.id`. gke-direct uses the breakglass IPAllowList middleware; the
+  public route uses cloudflare.
 
   Caller MUST pass a dict with:
     env                       — env slug ("preview", "prod")
@@ -94,12 +94,14 @@ spec:
     cloudflareIpv4Cidrs       — root values pass-through (list)
     cloudflareIpv6Cidrs       — root values pass-through (list)
     originPullCaPem           — CA for the public route's client certificate;
-                                empty → the route asks for none
+                                empty → the route asks for none. Set → no
+                                gke-direct route, which would skip the certificate
 */}}
 {{- define "trakrf-backend.ingressValues" -}}
 ingress:
   enabled: true
   routes:
+    {{- if not .originPullCaPem }}
     - name: gke-direct
       host: app.{{ .env }}.gke.trakrf.id
       secretName: app-{{ .env }}-gke-trakrf-id-tls
@@ -110,6 +112,7 @@ ingress:
         - name: default-chain
           namespace: traefik
         - name: breakglass-allow
+    {{- end }}
     {{- if .appTrakrfIdHost }}
     # `app.<env>.trakrf.id` — public customer-facing host, orange-clouded
     # (TRA-856). Cloudflare owns edge TLS (ACM cert) + WAF + DDoS; the origin is
@@ -146,10 +149,12 @@ ingress:
       {{- end }}
     {{- end }}
   middlewares:
+    {{- if not .originPullCaPem }}
     breakglass:
       enabled: true
       sourceRange:
         - {{ .breakglassSourceCidr | quote }}
+    {{- end }}
     cloudflare:
       enabled: true
       sourceRange:

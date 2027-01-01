@@ -182,12 +182,10 @@ curl -sk --resolve "stage.trakrf.id:443:$(kubectl -n traefik get svc traefik -o 
 A `certificate required` or handshake error (exit 56 or 35) is right. If you get any
 page, even `Forbidden`, don't load the data.
 
-Also check that the break-glass address is current. These two must match; if they
-don't, run `scripts/apply-root-app.sh gke`, which applies every environment:
+Also check that `stage.trakrf.id` is the only host listed here:
 
 ```sh
-dig +short opsumo-austin.asuscomm.com A | tail -1
-kubectl -n trakrf-stage get middleware breakglass-allow -o jsonpath='{.spec.ipAllowList.sourceRange[0]}{"\n"}'
+kubectl -n trakrf-stage get ingressroute -o jsonpath='{range .items[*]}{.spec.routes[*].match}{"\n"}{end}'
 ```
 
 Then clean the copy before the backend starts on it.
